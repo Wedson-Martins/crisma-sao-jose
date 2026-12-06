@@ -1,0 +1,150 @@
+/*
+ * Ficha de Inscrição de Crisma — Paróquia São José (Mauá/SP)
+ * Gera o HTML da ficha no mesmo layout do papel.
+ * Usado pela página (para imprimir) e pelo Google Apps Script (para gerar o PDF).
+ * Mantido em JavaScript simples (ES5) e com tabelas para funcionar nos dois lugares.
+ */
+
+var PAROQUIA = {
+  diocese: 'DIOCESE DE SANTO ANDRÉ',
+  nome: 'PARÓQUIA SÃO JOSÉ',
+  cnpj: '57.591.349/0089-02',
+  rodape1: 'RUA LAZAR SEGALL, 333 - VILA ASSIS BRASIL - MAUÁ - SP - CEP 09370-700',
+  rodape2: 'Fone: (11) 4513-4564 | E-mail: saojose.ma@diocesesa.org.br'
+};
+
+function fichaEsc(v) {
+  return String(v == null ? '' : v)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function fichaData(iso) {
+  if (!iso) return '&nbsp;&nbsp;&nbsp;&nbsp;/&nbsp;&nbsp;&nbsp;&nbsp;/';
+  var p = String(iso).split('-');
+  return p.length === 3 ? fichaEsc(p[2] + '/' + p[1] + '/' + p[0]) : fichaEsc(iso);
+}
+
+function fichaMarca(valor, opcao) {
+  return '(' + (valor === opcao ? '<b>X</b>' : '&nbsp;&nbsp;') + ')';
+}
+
+function fichaCaixa(valor) {
+  return '<span class="cx">' + (valor === 'sim' ? 'X' : '&nbsp;') + '</span>';
+}
+
+// Uma linha com rótulo + valor sublinhado.
+function fichaCampo(rotulo, valor, largura) {
+  return '<td class="lbl">' + rotulo + '</td>' +
+         '<td class="val"' + (largura ? ' style="width:' + largura + '"' : '') + '>' + fichaEsc(valor) + '&nbsp;</td>';
+}
+
+function fichaCabecalho(logos) {
+  return '' +
+    '<table class="cab"><tr>' +
+      '<td style="width:30mm"><img src="' + logos.paroquia + '" style="width:22mm;height:22mm"></td>' +
+      '<td><div class="dio">' + PAROQUIA.diocese + '</div>' +
+          '<div class="par">' + PAROQUIA.nome + '</div>' +
+          '<div class="cnpj">CNPJ: ' + PAROQUIA.cnpj + '</div></td>' +
+      '<td style="width:30mm;text-align:right"><img src="' + logos.diocese + '" style="width:21mm;height:21mm"></td>' +
+    '</tr></table>';
+}
+
+function fichaSecao(titulo) {
+  return '<div class="sec">' + titulo + '</div>';
+}
+
+function renderFicha(d, logos) {
+  d = d || {};
+  var css = '' +
+    '@page{size:A4;margin:9mm 12mm}' +
+    '.ficha{font-family:Arial,Helvetica,sans-serif;font-size:9.5pt;color:#111;width:182mm;margin:0 auto}' +
+    '.ficha table{width:100%;border-collapse:collapse}' +
+    '.ficha td{padding:1.2mm 1mm 0.4mm;vertical-align:bottom}' +
+    '.ficha .cab td{padding:0;vertical-align:middle}' +
+    '.ficha .dio{font-size:13pt}' +
+    '.ficha .par{font-size:14pt;font-weight:bold;margin-top:2mm}' +
+    '.ficha .cnpj{font-size:9pt}' +
+    '.ficha h1{font-size:14pt;text-align:center;margin:3mm 0 2mm;padding-bottom:1.5mm;border-bottom:1.5px solid #000}' +
+    '.ficha .sec{background:#d9d9d9;font-weight:bold;padding:1mm 2mm;margin-top:3mm}' +
+    '.ficha .lbl{white-space:nowrap;width:1%;padding-right:2mm}' +
+    '.ficha .val{border-bottom:0.6px solid #444;font-weight:bold;color:#1a237e}' +
+    '.ficha .cx{display:inline-block;width:3mm;height:3mm;border:0.6px solid #000;font-size:7pt;line-height:3mm;text-align:center;font-weight:bold}' +
+    '.ficha .aviso{color:#d50000;font-weight:bold;font-style:italic;text-align:center;margin-top:4mm}' +
+    '.ficha .assin{margin-top:7mm;text-align:right}' +
+    '.ficha .assin div{display:inline-block;width:80mm;border-top:0.8px solid #000;text-align:center;font-style:italic;font-size:8.5pt;font-family:Times,serif;font-weight:bold;padding-top:1mm}' +
+    '.ficha .rod{margin-top:4mm;border-top:0.6px solid #000;text-align:center;font-family:Times,serif;font-size:9.5pt;padding-top:1mm}' +
+    '.ficha .meta{margin-top:2mm;text-align:center;font-size:7.5pt;color:#777}' +
+    '.ficha .pg2{page-break-before:always;break-before:page;font-family:Times,serif}' +
+    '.ficha .pg2 h2{font-size:20pt;margin:22mm 0 10mm}' +
+    '.ficha .pg2 p{font-size:13pt;margin:2mm 0}';
+
+  var nl = '';
+  var h = '<style>' + css + '</style><div class="ficha">';
+
+  // ---------- Página 1 ----------
+  h += fichaCabecalho(logos);
+  h += '<h1>Inscrição de Crisma</h1>';
+
+  h += fichaSecao('Crismando');
+  h += '<table><tr>' + fichaCampo('Nome:', d.nome) + fichaCampo('Sexo:', d.sexo, '18mm') + '</tr></table>';
+  h += '<table><tr><td class="lbl">Data de Nascimento:</td><td class="val" style="width:28mm">' + fichaData(d.nascimento) + '</td>' +
+       fichaCampo('Naturalidade:', d.naturalidade) + fichaCampo('UF.:', d.naturalidade_uf, '10mm') + '</tr></table>';
+  h += '<table><tr>' + fichaCampo('Endereço:', d.endereco) + fichaCampo('Nº', d.numero, '20mm') + '</tr></table>';
+  h += '<table><tr>' + fichaCampo('Bairro:', d.bairro) + fichaCampo('Telefone:', d.telefone, '42mm') + '</tr></table>';
+  h += '<table><tr>' + fichaCampo('Cidade:', d.cidade) + fichaCampo('CEP:', d.cep, '30mm') + fichaCampo('UF.:', d.uf, '10mm') + '</tr></table>';
+
+  h += '<table style="margin-top:2mm"><tr>' +
+       '<td class="lbl">' + fichaCaixa(d.batizado) + ' Batizado(a)?</td>' + fichaCampo('Qual Diocese?', d.batismo_diocese) +
+       '<td class="lbl" style="padding-left:4mm">' + fichaCaixa(d.comunhao) + ' Primeira Comunhão?</td>' + fichaCampo('Qual Diocese?', d.comunhao_diocese) +
+       '</tr><tr><td></td>' + fichaCampo('Qual Paróquia?', d.batismo_paroquia) +
+       '<td></td>' + fichaCampo('Qual Paróquia?', d.comunhao_paroquia) + '</tr></table>';
+
+  h += fichaSecao('Pais');
+  h += '<table><tr>' + fichaCampo('Nome do Pai:', d.pai_nome) + '</tr></table>';
+  h += '<table><tr>' + fichaCampo('Estado Civil:', d.pai_estado_civil) + fichaCampo('Naturalidade:', d.pai_naturalidade) + fichaCampo('UF.:', d.pai_uf, '10mm') + '</tr></table>';
+  h += '<table><tr><td>É crismado? ' + fichaMarca(d.pai_crismado, 'sim') + ' SIM &nbsp; ' + fichaMarca(d.pai_crismado, 'nao') + ' NÃO</td></tr></table>';
+  h += '<table style="margin-top:2mm"><tr>' + fichaCampo('Nome da Mãe:', d.mae_nome) + '</tr></table>';
+  h += '<table><tr>' + fichaCampo('Estado Civil:', d.mae_estado_civil) + fichaCampo('Naturalidade:', d.mae_naturalidade) + fichaCampo('UF.:', d.mae_uf, '10mm') + '</tr></table>';
+  h += '<table><tr><td>É crismada? ' + fichaMarca(d.mae_crismado, 'sim') + ' SIM &nbsp; ' + fichaMarca(d.mae_crismado, 'nao') + ' NÃO</td></tr></table>';
+
+  h += '<div class="aviso">Preenchimento abaixo, exclusivo da paróquia / comunidades</div>';
+
+  h += fichaSecao('Padrinhos');
+  h += '<table><tr>' + fichaCampo('Padrinho/Madrinha:', '') + '</tr><tr><td></td><td class="val">&nbsp;</td></tr></table>';
+
+  h += fichaSecao('Celebração');
+  h += '<table><tr>' + fichaCampo('Celebrante:', '') + '</tr></table>';
+  h += '<table><tr>' + fichaCampo('Local:', '') + fichaCampo('Data:', '', '40mm') + '</tr></table>';
+  h += '<table><tr>' + fichaCampo('Livro:', '') + fichaCampo('Folha:', '') + fichaCampo('Número:', '') + '</tr></table>';
+
+  h += fichaSecao('Preparação');
+  h += '<table><tr><td class="lbl">Início da Preparação:</td><td class="val">' + fichaData('') + '</td>' +
+       '<td class="lbl" style="padding-left:6mm">Fim da Preparação:</td><td class="val">' + fichaData('') + '</td></tr></table>';
+  h += '<table style="margin-top:3mm"><tr>' + fichaCampo('Catequista:', '') + '<td style="width:60mm"></td></tr></table>';
+
+  h += '<div class="assin"><div>Assinatura do responsável</div></div>';
+  h += '<div class="rod">' + PAROQUIA.rodape1 + '<br>' + PAROQUIA.rodape2 + '</div>';
+  if (d.protocolo || d.comunidade) {
+    h += '<div class="meta">Inscrição online' +
+         (d.protocolo ? ' nº ' + fichaEsc(d.protocolo) : '') +
+         (d.comunidade ? ' · Comunidade: ' + fichaEsc(d.comunidade) : '') +
+         (d.enviado_em ? ' · ' + fichaEsc(d.enviado_em) : '') + '</div>';
+  }
+
+  // ---------- Página 2 ----------
+  h += '<div class="pg2">' + fichaCabecalho(logos) +
+       '<h2>Juntar Cópias das Documentações abaixo:</h2>' +
+       '<p>(&nbsp;&nbsp;&nbsp;) RG do Responsável</p>' +
+       '<p>(&nbsp;&nbsp;&nbsp;) RG ou Certidão de Nascimento do catequizando</p>' +
+       '<p>(&nbsp;&nbsp;&nbsp;) Certidão de Batismo</p>' +
+       '<p>(&nbsp;&nbsp;&nbsp;) Certificado da 1ª Eucaristia</p>' +
+       '<p>(&nbsp;&nbsp;&nbsp;) Comprovante de Endereço</p>' +
+       '<p style="margin-top:6mm">Observação a idade para o Crisma é de 14 anos a 17 anos.</p>' +
+       '</div>';
+
+  h += '</div>' + nl;
+  return h;
+}
+
+if (typeof module !== 'undefined') module.exports = { renderFicha: renderFicha };

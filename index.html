@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inscrição de Crisma · Paróquia São José · Mauá</title>
+<meta name="description" content="Inscrição online para o Crisma da Paróquia São José, Mauá/SP.">
+<link rel="icon" href="img/paroquia.jpg">
+<style>
+  :root{
+    --bg:#f8f3ea; --card:#fffdf8; --ink:#2b2118; --muted:#7a6a58;
+    --brown:#5b3a1e; --gold:#c8962e; --gold-soft:#f3e3c3; --line:#e6dccb;
+    --ok:#2e7d4f; --err:#b3261e; --radius:16px;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .wrap{max-width:640px;margin:0 auto;padding:0 16px 120px}
+
+  header.top{background:linear-gradient(160deg,#6b4423,#4a2e16);color:#fff;
+    padding:28px 16px 64px;text-align:center}
+  header.top img{width:84px;height:84px;border-radius:50%;object-fit:cover;
+    border:3px solid var(--gold);box-shadow:0 4px 14px rgba(0,0,0,.25)}
+  header.top .dio{font-size:12px;letter-spacing:.14em;text-transform:uppercase;opacity:.8;margin-top:12px}
+  header.top h1{font-family:Georgia,"Times New Roman",serif;font-weight:normal;font-size:28px;margin:4px 0 2px}
+  header.top p{margin:0;opacity:.85;font-size:15px}
+
+  .intro{background:var(--card);border-radius:var(--radius);margin:-44px 0 16px;padding:18px 20px;
+    box-shadow:0 6px 24px rgba(74,46,22,.10);font-size:15px;color:var(--muted)}
+  .intro b{color:var(--ink)}
+
+  section.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+    padding:20px;margin:0 0 16px}
+  section.card h2{font-family:Georgia,"Times New Roman",serif;font-weight:normal;color:var(--brown);
+    font-size:21px;margin:0 0 4px;display:flex;align-items:center;gap:10px}
+  section.card h2 .n{width:28px;height:28px;border-radius:50%;background:var(--gold-soft);color:var(--brown);
+    font:600 14px/28px system-ui,sans-serif;text-align:center;flex:none}
+  section.card .hint{color:var(--muted);font-size:14px;margin:0 0 12px}
+
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 12px}
+  .full{grid-column:1/-1}
+  @media (max-width:420px){ .grid{grid-template-columns:1fr} }
+
+  label.f{display:block;font-size:14px;font-weight:600;color:var(--ink)}
+  label.f small{font-weight:normal;color:var(--muted)}
+  input,select{width:100%;margin-top:6px;padding:12px 14px;font:inherit;color:inherit;background:#fff;
+    border:1.5px solid var(--line);border-radius:12px;outline:none;transition:border-color .15s, box-shadow .15s}
+  input:focus,select:focus{border-color:var(--gold);box-shadow:0 0 0 4px rgba(200,150,46,.15)}
+  input.bad,select.bad{border-color:var(--err)}
+
+  .pills{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}
+  .pills label{flex:1;min-width:84px}
+  .pills input{position:absolute;opacity:0;pointer-events:none}
+  .pills span{display:block;text-align:center;padding:11px 10px;border:1.5px solid var(--line);border-radius:12px;
+    background:#fff;cursor:pointer;font-weight:500;transition:all .15s}
+  .pills input:checked + span{background:var(--brown);border-color:var(--brown);color:#fff}
+  .pills input:focus-visible + span{box-shadow:0 0 0 4px rgba(200,150,46,.3)}
+
+  .sub{border-top:1px dashed var(--line);margin-top:16px;padding-top:14px}
+  .sub h3{font-size:15px;margin:0 0 10px;color:var(--brown)}
+  .reveal[hidden]{display:none}
+
+  .note{font-size:13.5px;color:var(--muted);margin-top:6px}
+  .note.warn{color:#8a5a00}
+
+  .consent{display:flex;gap:12px;align-items:flex-start;font-size:14px;color:var(--muted)}
+  .consent input{width:22px;height:22px;margin:2px 0 0;flex:none;accent-color:var(--brown)}
+
+  .bar{position:fixed;left:0;right:0;bottom:0;background:rgba(248,243,234,.94);backdrop-filter:blur(8px);
+    border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+  .bar .in{max-width:640px;margin:0 auto}
+  button.main{width:100%;padding:15px;font:600 17px system-ui,sans-serif;color:#fff;background:var(--brown);
+    border:0;border-radius:14px;cursor:pointer;box-shadow:0 4px 14px rgba(74,46,22,.25)}
+  button.main:disabled{opacity:.6;cursor:wait}
+  button.ghost{width:100%;padding:14px;font:600 16px system-ui,sans-serif;color:var(--brown);background:transparent;
+    border:1.5px solid var(--brown);border-radius:14px;cursor:pointer;margin-top:10px}
+  .err{color:var(--err);font-size:14px;text-align:center;margin:0 0 8px}
+
+  /* Tela de sucesso */
+  #done{display:none}
+  .ok{background:var(--card);border-radius:var(--radius);margin:-44px 0 16px;padding:28px 20px;text-align:center;
+    box-shadow:0 6px 24px rgba(74,46,22,.10)}
+  .ok .check{width:64px;height:64px;border-radius:50%;background:#e3f1e8;color:var(--ok);font-size:34px;line-height:64px;margin:0 auto 10px}
+  .ok h2{font-family:Georgia,serif;font-weight:normal;font-size:24px;margin:0 0 6px}
+  .ok .prot{display:inline-block;background:var(--gold-soft);color:var(--brown);border-radius:999px;padding:4px 14px;font-weight:600;margin:6px 0}
+  .docs{text-align:left;margin:16px 0 0;padding:0;list-style:none}
+  .docs li{padding:10px 0;border-bottom:1px solid var(--line);display:flex;gap:10px}
+  .docs li:before{content:"📄"}
+
+  footer.cred{text-align:center;color:var(--muted);font-size:13px;margin:24px 0 0}
+  footer.cred a{color:var(--brown)}
+
+  /* Impressão: só a ficha */
+  /* Enquanto digita: esconde a barra e dá espaço para o campo subir ao topo */
+  label.f,.pills{scroll-margin-top:16px}
+  body.typing .bar{display:none}
+  body.typing .wrap{padding-bottom:70vh}
+
+  .preview{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-top:8px}
+  .preview > div{transform-origin:0 0;width:688px;padding:16px 0}
+  .preview .pg2{border-top:2px dashed var(--line);margin-top:16px;padding-top:4px}
+
+  #print-area{display:none}
+  @media print{
+    body{background:#fff;margin:0}
+    body > *:not(#print-area){display:none !important}
+    #print-area{display:block}
+  }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <img src="img/paroquia.jpg" alt="Paróquia São José">
+  <div class="dio">Diocese de Santo André</div>
+  <h1>Inscrição de Crisma</h1>
+  <p>Paróquia São José · Mauá/SP</p>
+</header>
+
+<main class="wrap">
+
+<!-- ===================== FORMULÁRIO ===================== -->
+<form id="form" novalidate>
+  <div class="intro">
+    Leva uns <b>5 minutos</b>. Pode preencher pelo celular, de onde estiver.
+    Ao enviar, a <b>ficha de inscrição</b> chega à secretaria, que entrega a você pessoalmente.
+    Se sair da página, o que você digitou fica guardado.
+  </div>
+
+  <section class="card">
+    <h2><span class="n">1</span> Comunidade</h2>
+    <p class="hint">Onde o crismando vai fazer a preparação.</p>
+    <label class="f">Comunidade
+      <select name="comunidade" required>
+        <option value="">Escolha…</option>
+      </select>
+    </label>
+  </section>
+
+  <section class="card">
+    <h2><span class="n">2</span> Crismando</h2>
+    <p class="hint">Dados de quem vai receber o Crisma.</p>
+    <div class="grid">
+      <label class="f full">Nome completo
+        <input name="nome" required autocomplete="name">
+      </label>
+      <label class="f">Data de nascimento
+        <input name="nascimento" type="date" required>
+      </label>
+      <div>
+        <span class="f" style="font-size:14px;font-weight:600">Sexo</span>
+        <div class="pills">
+          <label><input type="radio" name="sexo" value="F"><span>Feminino</span></label>
+          <label><input type="radio" name="sexo" value="M"><span>Masculino</span></label>
+        </div>
+      </div>
+      <div class="full note" id="idade-note" hidden></div>
+      <label class="f">Naturalidade <small>(cidade onde nasceu)</small>
+        <input name="naturalidade">
+      </label>
+      <label class="f">UF
+        <input name="naturalidade_uf" maxlength="2" placeholder="SP" style="text-transform:uppercase">
+      </label>
+      <label class="f full">Telefone / WhatsApp
+        <input name="telefone" type="tel" inputmode="tel" required placeholder="(11) 90000-0000" autocomplete="tel">
+      </label>
+    </div>
+
+    <div class="sub">
+      <h3>Endereço</h3>
+      <div class="grid">
+        <label class="f">CEP <small>(preenche o resto)</small>
+          <input name="cep" inputmode="numeric" placeholder="00000-000" autocomplete="postal-code">
+        </label>
+        <label class="f">Número
+          <input name="numero" inputmode="numeric">
+        </label>
+        <label class="f full">Rua
+          <input name="endereco" autocomplete="address-line1">
+        </label>
+        <label class="f">Bairro
+          <input name="bairro">
+        </label>
+        <label class="f">Cidade
+          <input name="cidade" value="Mauá">
+        </label>
+        <label class="f">UF
+          <input name="uf" maxlength="2" value="SP" style="text-transform:uppercase">
+        </label>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2><span class="n">3</span> Sacramentos</h2>
+    <div>
+      <span class="f" style="font-size:14px;font-weight:600">É batizado(a)?</span>
+      <div class="pills" data-reveal="rv-batismo">
+        <label><input type="radio" name="batizado" value="sim"><span>Sim</span></label>
+        <label><input type="radio" name="batizado" value="nao"><span>Não</span></label>
+      </div>
+      <div class="grid reveal" id="rv-batismo" hidden style="margin-top:12px">
+        <label class="f">Em qual diocese?<input name="batismo_diocese"></label>
+        <label class="f">Em qual paróquia?<input name="batismo_paroquia"></label>
+      </div>
+    </div>
+    <div class="sub">
+      <span class="f" style="font-size:14px;font-weight:600">Fez a Primeira Comunhão?</span>
+      <div class="pills" data-reveal="rv-comunhao">
+        <label><input type="radio" name="comunhao" value="sim"><span>Sim</span></label>
+        <label><input type="radio" name="comunhao" value="nao"><span>Não</span></label>
+      </div>
+      <div class="grid reveal" id="rv-comunhao" hidden style="margin-top:12px">
+        <label class="f">Em qual diocese?<input name="comunhao_diocese"></label>
+        <label class="f">Em qual paróquia?<input name="comunhao_paroquia"></label>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2><span class="n">4</span> Pais</h2>
+    <p class="hint">Se não souber algum dado, pode deixar em branco.</p>
+
+    <h3 style="font-size:15px;margin:0 0 10px;color:var(--brown)">Pai</h3>
+    <div class="grid">
+      <label class="f full">Nome do pai<input name="pai_nome"></label>
+      <label class="f">Estado civil
+        <select name="pai_estado_civil"></select>
+      </label>
+      <div>
+        <span class="f" style="font-size:14px;font-weight:600">É crismado?</span>
+        <div class="pills">
+          <label><input type="radio" name="pai_crismado" value="sim"><span>Sim</span></label>
+          <label><input type="radio" name="pai_crismado" value="nao"><span>Não</span></label>
+        </div>
+      </div>
+      <label class="f">Naturalidade<input name="pai_naturalidade"></label>
+      <label class="f">UF<input name="pai_uf" maxlength="2" style="text-transform:uppercase"></label>
+    </div>
+
+    <div class="sub">
+      <h3>Mãe</h3>
+      <div class="grid">
+        <label class="f full">Nome da mãe<input name="mae_nome"></label>
+        <label class="f">Estado civil
+          <select name="mae_estado_civil"></select>
+        </label>
+        <div>
+          <span class="f" style="font-size:14px;font-weight:600">É crismada?</span>
+          <div class="pills">
+            <label><input type="radio" name="mae_crismado" value="sim"><span>Sim</span></label>
+            <label><input type="radio" name="mae_crismado" value="nao"><span>Não</span></label>
+          </div>
+        </div>
+        <label class="f">Naturalidade<input name="mae_naturalidade"></label>
+        <label class="f">UF<input name="mae_uf" maxlength="2" style="text-transform:uppercase"></label>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2><span class="n">5</span> Quase lá</h2>
+    <label class="consent">
+      <input type="checkbox" name="consentimento" value="sim" required>
+      <span>Sou o crismando ou seu responsável e autorizo a Paróquia São José a usar estes dados
+      apenas para a inscrição e a preparação do Crisma.</span>
+    </label>
+  </section>
+
+  <div class="bar">
+    <div class="in">
+      <p class="err" id="err" hidden></p>
+      <button class="main" type="button" id="send">Enviar inscrição</button>
+    </div>
+  </div>
+</form>
+
+<!-- ===================== SUCESSO ===================== -->
+<div id="done">
+  <div class="ok">
+    <div class="check">✓</div>
+    <h2>Inscrição enviada!</h2>
+    <div>Protocolo <span class="prot" id="prot"></span></div>
+    <p class="note" id="done-msg">A ficha já está com a secretaria da paróquia.</p>
+    <button class="main" type="button" id="print" style="margin-top:12px">Baixar ou imprimir a ficha</button>
+    <button class="ghost" type="button" id="again">Fazer outra inscrição</button>
+  </div>
+  <section class="card">
+    <h2>Sua ficha</h2>
+    <div class="preview" id="preview"><div></div></div>
+  </section>
+  <section class="card">
+    <h2>Leve as cópias destes documentos</h2>
+    <ul class="docs">
+      <li>RG do responsável</li>
+      <li>RG ou certidão de nascimento do crismando</li>
+      <li>Certidão de Batismo</li>
+      <li>Certificado da 1ª Eucaristia</li>
+      <li>Comprovante de endereço</li>
+    </ul>
+  </section>
+</div>
+
+<footer class="cred" id="cred" hidden></footer>
+</main>
+
+<div id="print-area"></div>
+
+<script src="ficha.js"></script>
+<script>
+/* ===================== CONFIGURAÇÃO ===================== */
+var CONFIG = {
+  // URL do "App da Web" do Google Apps Script. Vazio = modo demonstração (não envia nada).
+  SCRIPT_URL: '',
+  // Lista de comunidades. Ajustar com a lista real da paróquia.
+  COMUNIDADES: ['Matriz São José', 'Comunidade A', 'Comunidade B', 'Comunidade C'],
+  // Crédito no rodapé. Vazio = não mostra. Ligar só com autorização da paróquia.
+  CREDITO: { texto: '', link: '' }
+};
+var ESTADO_CIVIL = ['', 'Casado(a)', 'Solteiro(a)', 'União estável', 'Divorciado(a)', 'Separado(a)', 'Viúvo(a)'];
+var DRAFT_KEY = 'crisma-sj-rascunho';
+/* ======================================================== */
+
+var form = document.getElementById('form');
+var $ = function (n) { return form.elements[n]; };
+
+// Preenche listas
+CONFIG.COMUNIDADES.forEach(function (c) { $('comunidade').add(new Option(c, c)); });
+['pai_estado_civil', 'mae_estado_civil'].forEach(function (n) {
+  ESTADO_CIVIL.forEach(function (e) { $(n).add(new Option(e || 'Escolha…', e)); });
+});
+
+// Crédito opcional
+if (CONFIG.CREDITO.texto) {
+  var cr = document.getElementById('cred');
+  cr.innerHTML = CONFIG.CREDITO.link
+    ? 'Desenvolvido por <a href="' + CONFIG.CREDITO.link + '" target="_blank" rel="noopener">' + fichaEsc(CONFIG.CREDITO.texto) + '</a>'
+    : 'Desenvolvido por ' + fichaEsc(CONFIG.CREDITO.texto);
+  cr.hidden = false;
+}
+
+// Mostrar diocese/paróquia só quando "Sim"
+document.querySelectorAll('[data-reveal]').forEach(function (g) {
+  var alvo = document.getElementById(g.dataset.reveal);
+  g.addEventListener('change', function (e) { alvo.hidden = e.target.value !== 'sim'; });
+});
+
+// Aviso de idade (só informa, não bloqueia)
+$('nascimento').addEventListener('change', function () {
+  var note = document.getElementById('idade-note');
+  var v = this.value; if (!v) { note.hidden = true; return; }
+  var n = new Date(v + 'T12:00:00'), h = new Date();
+  var idade = h.getFullYear() - n.getFullYear() - ((h.getMonth() < n.getMonth() || (h.getMonth() === n.getMonth() && h.getDate() < n.getDate())) ? 1 : 0);
+  if (idade < 14 || idade > 17) {
+    note.textContent = 'A idade para o Crisma é de 14 a 17 anos. Pode enviar mesmo assim, a secretaria confere com você.';
+    note.className = 'full note warn'; note.hidden = false;
+  } else note.hidden = true;
+});
+
+// Máscaras simples
+$('cep').addEventListener('input', function () {
+  var d = this.value.replace(/\D/g, '').slice(0, 8);
+  this.value = d.length > 5 ? d.slice(0, 5) + '-' + d.slice(5) : d;
+  if (d.length === 8) buscaCep(d);
+});
+$('telefone').addEventListener('input', function () {
+  var d = this.value.replace(/\D/g, '').slice(0, 11);
+  if (d.length > 6) this.value = '(' + d.slice(0, 2) + ') ' + d.slice(2, d.length - 4) + '-' + d.slice(-4);
+  else if (d.length > 2) this.value = '(' + d.slice(0, 2) + ') ' + d.slice(2);
+  else this.value = d;
+});
+
+// CEP -> endereço (ViaCEP, gratuito)
+function buscaCep(cep) {
+  fetch('https://viacep.com.br/ws/' + cep + '/json/').then(function (r) { return r.json(); }).then(function (j) {
+    if (j.erro) return;
+    if (j.logradouro) $('endereco').value = j.logradouro;
+    if (j.bairro) $('bairro').value = j.bairro;
+    if (j.localidade) $('cidade').value = j.localidade;
+    if (j.uf) $('uf').value = j.uf;
+    salvaRascunho();
+    $('numero').focus();
+  }).catch(function () {});
+}
+
+// Coleta os dados
+function dados() {
+  var d = {};
+  Array.prototype.forEach.call(form.elements, function (el) {
+    if (!el.name) return;
+    if (el.type === 'radio') { if (el.checked) d[el.name] = el.value; return; }
+    if (el.type === 'checkbox') { d[el.name] = el.checked ? 'sim' : ''; return; }
+    d[el.name] = (el.name.slice(-3) === '_uf' || el.name === 'uf') ? el.value.trim().toUpperCase() : el.value.trim();
+  });
+  if (d.batizado !== 'sim') { d.batismo_diocese = ''; d.batismo_paroquia = ''; }
+  if (d.comunhao !== 'sim') { d.comunhao_diocese = ''; d.comunhao_paroquia = ''; }
+  return d;
+}
+
+// Rascunho automático
+function salvaRascunho() { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(dados())); } catch (e) {} }
+function restauraRascunho() {
+  try {
+    var d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); if (!d) return;
+    Object.keys(d).forEach(function (k) {
+      var el = $(k); if (!el) return;
+      if (el.length && el[0] && el[0].type === 'radio') {
+        Array.prototype.forEach.call(el, function (r) { r.checked = r.value === d[k]; });
+      } else if (el.type === 'checkbox') el.checked = d[k] === 'sim';
+      else el.value = d[k];
+    });
+    document.querySelectorAll('[data-reveal]').forEach(function (g) {
+      var c = g.querySelector('input:checked');
+      document.getElementById(g.dataset.reveal).hidden = !(c && c.value === 'sim');
+    });
+  } catch (e) {}
+}
+form.addEventListener('input', salvaRascunho);
+form.addEventListener('change', salvaRascunho);
+restauraRascunho();
+
+// Validação mínima e gentil
+function valida() {
+  var faltando = [];
+  form.querySelectorAll('.bad').forEach(function (el) { el.classList.remove('bad'); });
+  [['comunidade', 'a comunidade'], ['nome', 'o nome'], ['nascimento', 'a data de nascimento'], ['telefone', 'o telefone']]
+    .forEach(function (p) { var el = $(p[0]); if (!el.value.trim()) { el.classList.add('bad'); faltando.push(p[1]); } });
+  if (!$('consentimento').checked) faltando.push('a autorização no final');
+  return faltando;
+}
+
+var ultimo = null;
+function protocolo() {
+  var d = new Date(), p = function (n) { return ('0' + n).slice(-2); };
+  return '' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + Math.random().toString(36).slice(2, 6).toUpperCase();
+}
+
+form.addEventListener('submit', function (e) { e.preventDefault(); enviar(); });
+document.getElementById('send').addEventListener('click', enviar);
+
+// Campo em foco sobe para o topo da tela (o teclado não cobre)
+var tiposTexto = /^(text|tel|email|date|number|search|url|)$/;
+form.addEventListener('focusin', function (e) {
+  var el = e.target;
+  if (!(el.tagName === 'SELECT' || (el.tagName === 'INPUT' && tiposTexto.test(el.type)))) return;
+  document.body.classList.add('typing');
+  var alvo = el.closest('label') || el;
+  setTimeout(function () {
+    window.scrollTo({ top: alvo.getBoundingClientRect().top + window.pageYOffset - 16, behavior: 'smooth' });
+  }, 250);
+});
+form.addEventListener('focusout', function () {
+  setTimeout(function () {
+    var a = document.activeElement;
+    if (!a || !form.contains(a) || !(a.tagName === 'SELECT' || (a.tagName === 'INPUT' && tiposTexto.test(a.type))))
+      document.body.classList.remove('typing');
+  }, 150);
+});
+
+function mostraPreview(d) {
+  var box = document.getElementById('preview'), inner = box.firstElementChild;
+  inner.innerHTML = renderFicha(d, { paroquia: 'img/paroquia.jpg', diocese: 'img/diocese.jpg' });
+  var ajusta = function () {
+    var s = box.clientWidth / 688;
+    inner.style.transform = 'scale(' + s + ')';
+    box.style.height = Math.ceil(inner.scrollHeight * s) + 'px';
+  };
+  ajusta();
+  inner.querySelectorAll('img').forEach(function (im) { im.onload = ajusta; });
+  window.addEventListener('resize', ajusta);
+}
+
+function enviar() {
+  if (document.activeElement) document.activeElement.blur();
+  document.body.classList.remove('typing');
+  var err = document.getElementById('err');
+  var faltando = valida();
+  if (faltando.length) {
+    err.textContent = 'Falta só ' + faltando.join(', ') + '.';
+    err.hidden = false;
+    var primeiro = form.querySelector('.bad') || $('consentimento');
+    primeiro.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+  err.hidden = true;
+
+  var d = dados();
+  d.protocolo = protocolo();
+  d.enviado_em = new Date().toLocaleString('pt-BR');
+  var btn = document.getElementById('send');
+  btn.disabled = true; btn.textContent = 'Enviando…';
+
+  var envio = CONFIG.SCRIPT_URL
+    ? fetch(CONFIG.SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(d) })
+        .then(function (r) { return r.json(); })
+        .then(function (j) { if (!j.ok) throw new Error(j.erro || 'falha'); return j; })
+    : Promise.resolve({ ok: true, demo: true });
+
+  envio.then(function (j) {
+    ultimo = d;
+    try { localStorage.removeItem(DRAFT_KEY); } catch (e) {}
+    document.getElementById('prot').textContent = d.protocolo;
+    document.getElementById('done-msg').textContent = j.demo
+      ? 'Modo demonstração: nada foi enviado. A ficha aparece logo abaixo.'
+      : 'A ficha já está com a secretaria da paróquia' + '.';
+    form.style.display = 'none';
+    document.getElementById('done').style.display = 'block';
+    mostraPreview(d);
+    window.scrollTo(0, 0);
+  }).catch(function () {
+    err.textContent = 'Não conseguimos enviar agora. Seus dados estão guardados, é só tentar de novo.';
+    err.hidden = false;
+  }).then(function () {
+    btn.disabled = false; btn.textContent = 'Enviar inscrição';
+  });
+}
+
+document.getElementById('print').addEventListener('click', function () {
+  if (!ultimo) return;
+  document.getElementById('print-area').innerHTML = renderFicha(ultimo, { paroquia: 'img/paroquia.jpg', diocese: 'img/diocese.jpg' });
+  var imgs = document.querySelectorAll('#print-area img'), n = imgs.length, pronto = 0;
+  var go = function () { if (++pronto >= n) setTimeout(function () { window.print(); }, 50); };
+  if (!n) window.print();
+  imgs.forEach(function (im) { if (im.complete) go(); else { im.onload = go; im.onerror = go; } });
+});
+
+document.getElementById('again').addEventListener('click', function () {
+  form.reset(); ultimo = null;
+  document.querySelectorAll('.reveal').forEach(function (r) { r.hidden = true; });
+  document.getElementById('done').style.display = 'none';
+  form.style.display = 'block';
+  window.scrollTo(0, 0);
+});
+</script>
+</body>
+</html>
