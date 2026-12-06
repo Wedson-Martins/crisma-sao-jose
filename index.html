@@ -50,8 +50,8 @@
   input.bad,select.bad{border-color:var(--err)}
 
   .pills{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}
-  .pills label{flex:1;min-width:84px}
-  .pills input{position:absolute;opacity:0;pointer-events:none}
+  .pills label{flex:1;min-width:84px;position:relative}
+  .pills input{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px;margin:0;left:0;top:0}
   .pills span{display:block;text-align:center;padding:11px 10px;border:1.5px solid var(--line);border-radius:12px;
     background:#fff;cursor:pointer;font-weight:500;transition:all .15s}
   .pills input:checked + span{background:var(--brown);border-color:var(--brown);color:#fff}
