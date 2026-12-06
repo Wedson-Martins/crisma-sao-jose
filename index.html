@@ -146,7 +146,7 @@
         <input name="nome" required autocomplete="name">
       </label>
       <label class="f">Data de nascimento
-        <input name="nascimento" type="date" required>
+        <input name="nascimento" inputmode="numeric" placeholder="dd/mm/aaaa" maxlength="10" required autocomplete="bday">
       </label>
       <div>
         <span class="f" style="font-size:14px;font-weight:600">Sexo</span>
@@ -347,9 +347,27 @@ document.querySelectorAll('[data-reveal]').forEach(function (g) {
 });
 
 // Aviso de idade (só informa, não bloqueia)
+// Data digitada: dd/mm/aaaa -> aaaa-mm-dd (ou '' se incompleta/inválida)
+function isoData(txt) {
+  var m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(txt || '');
+  if (!m) return '';
+  var dt = new Date(+m[3], m[2] - 1, +m[1]);
+  if (dt.getDate() !== +m[1] || dt.getMonth() !== m[2] - 1 || +m[3] < 1900 || dt > new Date()) return '';
+  return m[3] + '-' + m[2] + '-' + m[1];
+}
+$('nascimento').addEventListener('input', function () {
+  var d = this.value.replace(/\D/g, '').slice(0, 8);
+  this.value = d.length > 4 ? d.slice(0, 2) + '/' + d.slice(2, 4) + '/' + d.slice(4)
+             : d.length > 2 ? d.slice(0, 2) + '/' + d.slice(2) : d;
+  if (d.length === 8) this.dispatchEvent(new Event('change'));
+});
 $('nascimento').addEventListener('change', function () {
   var note = document.getElementById('idade-note');
-  var v = this.value; if (!v) { note.hidden = true; return; }
+  if (this.value.length === 10 && !isoData(this.value)) {
+    note.textContent = 'Confira a data: use dia/mês/ano, por exemplo 10/05/2011.';
+    note.className = 'full note warn'; note.hidden = false; return;
+  }
+  var v = isoData(this.value); if (!v) { note.hidden = true; return; }
   var n = new Date(v + 'T12:00:00'), h = new Date();
   var idade = h.getFullYear() - n.getFullYear() - ((h.getMonth() < n.getMonth() || (h.getMonth() === n.getMonth() && h.getDate() < n.getDate())) ? 1 : 0);
   if (idade < 14 || idade > 17) {
@@ -393,6 +411,7 @@ function dados() {
     if (el.type === 'checkbox') { d[el.name] = el.checked ? 'sim' : ''; return; }
     d[el.name] = (el.name.slice(-3) === '_uf' || el.name === 'uf') ? el.value.trim().toUpperCase() : el.value.trim();
   });
+  d.nascimento = isoData(d.nascimento);
   if (d.batizado !== 'sim') { d.batismo_diocese = ''; d.batismo_paroquia = ''; }
   if (d.comunhao !== 'sim') { d.comunhao_diocese = ''; d.comunhao_paroquia = ''; }
   return d;
@@ -408,6 +427,7 @@ function restauraRascunho() {
       if (el.length && el[0] && el[0].type === 'radio') {
         Array.prototype.forEach.call(el, function (r) { r.checked = r.value === d[k]; });
       } else if (el.type === 'checkbox') el.checked = d[k] === 'sim';
+      else if (k === 'nascimento' && d[k]) el.value = d[k].split('-').reverse().join('/');
       else el.value = d[k];
     });
     document.querySelectorAll('[data-reveal]').forEach(function (g) {
@@ -425,7 +445,10 @@ function valida() {
   var faltando = [];
   form.querySelectorAll('.bad').forEach(function (el) { el.classList.remove('bad'); });
   [['comunidade', 'a comunidade'], ['nome', 'o nome'], ['nascimento', 'a data de nascimento'], ['telefone', 'o telefone']]
-    .forEach(function (p) { var el = $(p[0]); if (!el.value.trim()) { el.classList.add('bad'); faltando.push(p[1]); } });
+    .forEach(function (p) {
+      var el = $(p[0]), vazio = p[0] === 'nascimento' ? !isoData(el.value) : !el.value.trim();
+      if (vazio) { el.classList.add('bad'); faltando.push(p[1]); }
+    });
   if (!$('consentimento').checked) faltando.push('a autorização no final');
   return faltando;
 }
