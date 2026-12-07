@@ -97,9 +97,6 @@
   body.typing .bar{display:none}
   body.typing .wrap{padding-bottom:70vh}
 
-  .preview{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-top:8px}
-  .preview > div{transform-origin:0 0;width:688px;padding:16px 0}
-  .preview .pg2{border-top:2px dashed var(--line);margin-top:16px;padding-top:4px}
 
   #print-area{display:none}
   @media print{
@@ -283,13 +280,7 @@
     <h2>Inscrição enviada!</h2>
     <div>Protocolo <span class="prot" id="prot"></span></div>
     <p class="note" id="done-msg">A ficha já está com a secretaria da paróquia.</p>
-    <button class="main" type="button" id="print" style="margin-top:12px">Baixar ou imprimir a ficha</button>
-    <button class="ghost" type="button" id="again">Fazer outra inscrição</button>
   </div>
-  <section class="card">
-    <h2>Sua ficha</h2>
-    <div class="preview" id="preview"><div></div></div>
-  </section>
   <section class="card">
     <h2>Leve as cópias destes documentos</h2>
     <ul class="docs">
@@ -299,6 +290,8 @@
       <li>Certificado da 1ª Eucaristia</li>
       <li>Comprovante de endereço</li>
     </ul>
+    <button class="main" type="button" id="zap" style="margin-top:16px">Guardar esta lista no WhatsApp</button>
+    <button class="ghost" type="button" id="again">Fazer outra inscrição</button>
   </section>
 </div>
 
@@ -497,19 +490,6 @@ form.addEventListener('focusout', function () {
   }, 150);
 });
 
-function mostraPreview(d) {
-  var box = document.getElementById('preview'), inner = box.firstElementChild;
-  inner.innerHTML = renderFicha(d, { paroquia: 'img/paroquia.jpg', diocese: 'img/diocese.jpg' });
-  var ajusta = function () {
-    var s = box.clientWidth / 688;
-    inner.style.transform = 'scale(' + s + ')';
-    box.style.height = Math.ceil(inner.scrollHeight * s) + 'px';
-  };
-  ajusta();
-  inner.querySelectorAll('img').forEach(function (im) { im.onload = ajusta; });
-  window.addEventListener('resize', ajusta);
-}
-
 function enviar() {
   if (document.activeElement) document.activeElement.blur();
   document.body.classList.remove('typing');
@@ -541,11 +521,10 @@ function enviar() {
     try { localStorage.removeItem(DRAFT_KEY); } catch (e) {}
     document.getElementById('prot').textContent = d.protocolo;
     document.getElementById('done-msg').textContent = j.demo
-      ? 'Modo demonstração: nada foi enviado. A ficha aparece logo abaixo.'
-      : 'A ficha já está com a secretaria da paróquia' + '.';
+      ? 'Modo demonstração: nada foi enviado.'
+      : 'Sua ficha já chegou à secretaria da paróquia.';
     form.style.display = 'none';
     document.getElementById('done').style.display = 'block';
-    mostraPreview(d);
     window.scrollTo(0, 0);
   }).catch(function () {
     err.textContent = 'Não conseguimos enviar agora. Seus dados estão guardados, é só tentar de novo.';
@@ -555,13 +534,14 @@ function enviar() {
   });
 }
 
-document.getElementById('print').addEventListener('click', function () {
+document.getElementById('zap').addEventListener('click', function () {
   if (!ultimo) return;
-  document.getElementById('print-area').innerHTML = renderFicha(ultimo, { paroquia: 'img/paroquia.jpg', diocese: 'img/diocese.jpg' });
-  var imgs = document.querySelectorAll('#print-area img'), n = imgs.length, pronto = 0;
-  var go = function () { if (++pronto >= n) setTimeout(function () { window.print(); }, 50); };
-  if (!n) window.print();
-  imgs.forEach(function (im) { if (im.complete) go(); else { im.onload = go; im.onerror = go; } });
+  var txt = 'Inscrição de Crisma — Paróquia São José\n' +
+    'Crismando: ' + ultimo.nome + '\nProtocolo: ' + ultimo.protocolo + '\n\n' +
+    'Levar cópias de:\n- RG do responsável\n- RG ou certidão de nascimento do crismando\n' +
+    '- Certidão de Batismo\n- Certificado da 1ª Eucaristia\n- Comprovante de endereço';
+  if (navigator.share) navigator.share({ text: txt }).catch(function () {});
+  else window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
 });
 
 document.getElementById('again').addEventListener('click', function () {
