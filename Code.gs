@@ -48,8 +48,40 @@ function setup() {
     DriveApp.getFileById(ss.getId()).moveTo(DriveApp.getFolderById(props.getProperty('PASTA_ID')));
     props.setProperty('PLANILHA_ID', ss.getId());
   }
+  abaComunidades();
   Logger.log('Pasta: ' + DriveApp.getFolderById(props.getProperty('PASTA_ID')).getUrl());
   Logger.log('Planilha: ' + SpreadsheetApp.openById(props.getProperty('PLANILHA_ID')).getUrl());
+}
+
+/**
+ * Lista de comunidades: fica na aba "Comunidades" da planilha, uma por linha.
+ * Para incluir uma comunidade nova, é só escrever o nome numa linha nova dessa aba.
+ */
+function abaComunidades() {
+  var ss = SpreadsheetApp.openById(prop('PLANILHA_ID'));
+  var sh = ss.getSheetByName('Comunidades');
+  if (!sh) {
+    sh = ss.insertSheet('Comunidades');
+    sh.appendRow(['Comunidades (uma por linha; o site lê esta lista)']);
+    sh.appendRow(['Matriz São José']);
+    sh.setFrozenRows(1);
+    sh.getRange(1, 1).setFontWeight('bold').setBackground('#f3e3c3');
+    sh.setColumnWidth(1, 380);
+  }
+  return sh;
+}
+
+function listaComunidades() {
+  var sh = abaComunidades(), n = sh.getLastRow();
+  if (n < 2) return [];
+  return sh.getRange(2, 1, n - 1, 1).getValues()
+    .map(function (l) { return String(l[0]).trim(); })
+    .filter(function (v) { return v; });
+}
+
+/** O site chama isto para saber quais comunidades mostrar. */
+function doGet() {
+  return json({ ok: true, comunidades: listaComunidades() });
 }
 
 /** Recebe a inscrição enviada pela página. */

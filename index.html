@@ -313,8 +313,8 @@
 var CONFIG = {
   // URL do "App da Web" do Google Apps Script. Vazio = modo demonstração (não envia nada).
   SCRIPT_URL: '',
-  // Lista de comunidades. Ajustar com a lista real da paróquia.
-  COMUNIDADES: ['Matriz São José', 'Comunidade A', 'Comunidade B', 'Comunidade C'],
+  // Lista usada só se a planilha não responder. A lista real vem da aba "Comunidades" da planilha.
+  COMUNIDADES: ['Matriz São José'],
   // Crédito no rodapé. Vazio = não mostra. Ligar só com autorização da paróquia.
   CREDITO: { texto: '', link: '' }
 };
@@ -326,7 +326,23 @@ var form = document.getElementById('form');
 var $ = function (n) { return form.elements[n]; };
 
 // Preenche listas
-CONFIG.COMUNIDADES.forEach(function (c) { $('comunidade').add(new Option(c, c)); });
+function poeComunidades(lista) {
+  var sel = $('comunidade'), atual = sel.value;
+  while (sel.options.length > 1) sel.remove(1);
+  lista.forEach(function (c) { sel.add(new Option(c, c)); });
+  if (atual && lista.indexOf(atual) >= 0) sel.value = atual;
+}
+poeComunidades(CONFIG.COMUNIDADES);
+if (CONFIG.SCRIPT_URL) {
+  fetch(CONFIG.SCRIPT_URL).then(function (r) { return r.json(); }).then(function (j) {
+    if (j.ok && j.comunidades && j.comunidades.length) {
+      var salvo = null;
+      try { salvo = (JSON.parse(localStorage.getItem(DRAFT_KEY) || '{}') || {}).comunidade; } catch (e) {}
+      poeComunidades(j.comunidades);
+      if (salvo && j.comunidades.indexOf(salvo) >= 0 && !$('comunidade').value) $('comunidade').value = salvo;
+    }
+  }).catch(function () {});
+}
 ['pai_estado_civil', 'mae_estado_civil'].forEach(function (n) {
   ESTADO_CIVIL.forEach(function (e) { $(n).add(new Option(e || 'Escolha…', e)); });
 });
