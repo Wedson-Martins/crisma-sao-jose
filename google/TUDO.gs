@@ -1,24 +1,25 @@
 /**
  * Inscrição de Crisma — Paróquia São José (Mauá/SP)
- * Google Apps Script: recebe a inscrição da página, grava na planilha,
- * gera a ficha em PDF, salva no Drive (uma pasta por comunidade) e avisa por e-mail.
+ * Google Apps Script: recebe a inscrição do site, grava na planilha e cria,
+ * para cada crismando, uma pasta com a ficha em Google Docs (editável) e em PDF.
  *
- * Arquivos deste projeto no Apps Script:
- *   Code.gs  -> este arquivo
- *   Ficha.gs -> cole aqui o conteúdo de ficha.js
+ * Para corrigir uma ficha: altere a linha na planilha e marque "Refazer ficha".
+ * O Docs e o PDF daquela pessoa são refeitos com os dados da planilha.
+ *
+ * No Apps Script, cole o arquivo google/TUDO.gs (este código + a ficha).
  */
 
 var CONFIG = {
-  // Quem recebe o aviso de cada inscrição nova (vários: separados por vírgula).
-  // Deixe vazio nos testes. Depois coloque o e-mail de quem cuida das inscrições.
+  // Quem recebe o aviso de cada inscrição nova (vários: separados por vírgula). Vazio = sem aviso.
   EMAIL_SECRETARIA: '',
-  // Endereço do site no GitHub Pages (usado para buscar os logos da ficha).
+  // Endereço do site no GitHub Pages (de onde vêm os logos da ficha).
   SITE_URL: 'https://wedson-martins.github.io/crisma-sao-jose',
   NOME_PASTA: 'Inscrições Crisma — Paróquia São José',
-  NOME_PLANILHA: 'Inscrições Crisma — Paróquia São José'
+  NOME_PLANILHA: 'Inscrições Crisma — Paróquia São José',
+  FUSO: 'America/Sao_Paulo'
 };
 
-// Campos aceitos (qualquer outra coisa enviada é ignorada).
+// Campos que o site envia: [chave, título da coluna na planilha].
 var CAMPOS = [
   ['protocolo', 'Protocolo'], ['enviado_em', 'Enviado em'], ['comunidade', 'Comunidade'],
   ['nome', 'Nome'], ['sexo', 'Sexo'], ['nascimento', 'Nascimento'],
@@ -32,33 +33,91 @@ var CAMPOS = [
   ['consentimento', 'Autorizou uso dos dados']
 ];
 
-/** Rode UMA vez pelo editor: cria a pasta e a planilha no seu Drive. */
+// Campos preenchidos pela paróquia, direto na planilha.
+var CAMPOS_PAROQUIA = [
+  ['padrinho', 'Padrinho/Madrinha'], ['celebrante', 'Celebrante'], ['local', 'Local'], ['data_celebracao', 'Data da celebração'],
+  ['livro', 'Livro'], ['folha', 'Folha'], ['numero_registro', 'Número (registro)'],
+  ['inicio_preparacao', 'Início da preparação'], ['fim_preparacao', 'Fim da preparação'], ['catequista', 'Catequista']
+];
+
+var COL = {
+  pasta: 'Pasta', doc: 'Ficha (Docs)', pdf: 'Ficha (PDF)', refazer: 'Refazer ficha', atualizada: 'Ficha atualizada em'
+};
+
+var SIM_NAO = ['batizado', 'comunhao', 'pai_crismado', 'mae_crismado'];
+
+function todasColunas() {
+  return CAMPOS.concat(CAMPOS_PAROQUIA).map(function (c) { return c[1]; })
+    .concat([COL.pasta, COL.doc, COL.pdf, COL.refazer, COL.atualizada]);
+}
+
+/* ======================= Configuração ======================= */
+
+/** Rode pelo editor depois de colar o código. Pode rodar de novo sem problema. */
 function setup() {
   var props = PropertiesService.getScriptProperties();
   if (!props.getProperty('PASTA_ID')) {
     props.setProperty('PASTA_ID', DriveApp.createFolder(CONFIG.NOME_PASTA).getId());
   }
   if (!props.getProperty('PLANILHA_ID')) {
-    var ss = SpreadsheetApp.create(CONFIG.NOME_PLANILHA);
-    var sh = ss.getSheets()[0];
-    sh.setName('Inscrições');
-    sh.appendRow(CAMPOS.map(function (c) { return c[1]; }).concat(['Ficha (PDF)']));
-    sh.setFrozenRows(1);
-    sh.getRange(1, 1, 1, CAMPOS.length + 1).setFontWeight('bold').setBackground('#f3e3c3');
-    DriveApp.getFileById(ss.getId()).moveTo(DriveApp.getFolderById(props.getProperty('PASTA_ID')));
-    props.setProperty('PLANILHA_ID', ss.getId());
+    var nova = SpreadsheetApp.create(CONFIG.NOME_PLANILHA);
+    nova.getSheets()[0].setName('Inscrições');
+    DriveApp.getFileById(nova.getId()).moveTo(DriveApp.getFolderById(props.getProperty('PASTA_ID')));
+    props.setProperty('PLANILHA_ID', nova.getId());
   }
+  var ss = planilha();
+  var sh = abaInscricoes();
+  var cab = garanteCabecalho(sh);
+
+  // Caixinhas e listas SIM/NÃO.
+  var linhas = Math.max(sh.getMaxRows() - 1, 1);
+  sh.getRange(2, cab.indexOf(COL.refazer) + 1, linhas, 1).insertCheckboxes();
+  var regra = SpreadsheetApp.newDataValidation().requireValueInList(['SIM', 'NÃO'], true).setAllowInvalid(true).build();
+  SIM_NAO.forEach(function (k) { sh.getRange(2, cab.indexOf(titulo(k)) + 1, linhas, 1).setDataValidation(regra); });
+
   abaComunidades();
+
+  // Gatilho: quando alguém marca "Refazer ficha".
+  var existe = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'aoEditar'; });
+  if (!existe) ScriptApp.newTrigger('aoEditar').forSpreadsheet(ss).onEdit().create();
+
   Logger.log('Pasta: ' + DriveApp.getFolderById(props.getProperty('PASTA_ID')).getUrl());
-  Logger.log('Planilha: ' + SpreadsheetApp.openById(props.getProperty('PLANILHA_ID')).getUrl());
+  Logger.log('Planilha: ' + ss.getUrl());
 }
 
-/**
- * Lista de comunidades: fica na aba "Comunidades" da planilha, uma por linha.
- * Para incluir uma comunidade nova, é só escrever o nome numa linha nova dessa aba.
- */
+function planilha() { return SpreadsheetApp.openById(prop('PLANILHA_ID')); }
+
+function abaInscricoes() {
+  var ss = planilha();
+  return ss.getSheetByName('Inscrições') || ss.insertSheet('Inscrições', 0);
+}
+
+/** Garante que todas as colunas existam (as que faltarem vão para o fim). Devolve a lista de títulos. */
+function garanteCabecalho(sh) {
+  var n = Math.max(sh.getLastColumn(), 1);
+  var cab = sh.getRange(1, 1, 1, n).getValues()[0].map(String);
+  if (cab.length === 1 && !cab[0]) cab = [];
+  var faltam = todasColunas().filter(function (t) { return cab.indexOf(t) < 0; });
+  if (faltam.length) {
+    sh.getRange(1, cab.length + 1, 1, faltam.length).setValues([faltam]);
+    cab = cab.concat(faltam);
+  }
+  sh.setFrozenRows(1);
+  sh.getRange(1, 1, 1, cab.length).setFontWeight('bold').setBackground('#f3e3c3');
+  return cab;
+}
+
+function titulo(chave) {
+  var todos = CAMPOS.concat(CAMPOS_PAROQUIA);
+  for (var i = 0; i < todos.length; i++) if (todos[i][0] === chave) return todos[i][1];
+  return chave;
+}
+
+/* ======================= Comunidades ======================= */
+
+/** Aba "Comunidades": uma por linha. O site lê esta lista. */
 function abaComunidades() {
-  var ss = SpreadsheetApp.openById(prop('PLANILHA_ID'));
+  var ss = planilha();
   var sh = ss.getSheetByName('Comunidades');
   if (!sh) {
     sh = ss.insertSheet('Comunidades');
@@ -79,30 +138,42 @@ function listaComunidades() {
     .filter(function (v) { return v; });
 }
 
+/* ======================= Site ======================= */
+
 /** O site chama isto para saber quais comunidades mostrar. */
 function doGet() {
   return json({ ok: true, comunidades: listaComunidades() });
 }
 
-/** Recebe a inscrição enviada pela página. */
+/** Recebe a inscrição enviada pelo site. */
 function doPost(e) {
   var lock = LockService.getScriptLock();
   try {
-    lock.waitLock(20000);
+    lock.waitLock(25000);
     var bruto = JSON.parse(e.postData.contents);
     var d = {};
     CAMPOS.forEach(function (c) { d[c[0]] = String(bruto[c[0]] == null ? '' : bruto[c[0]]).slice(0, 300).trim(); });
     if (!d.nome || !d.telefone || d.consentimento !== 'sim') throw new Error('Campos obrigatórios ausentes');
-    if (!d.protocolo) d.protocolo = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyyMMdd-HHmmss');
-    d.enviado_em = Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'dd/MM/yyyy HH:mm');
+    if (!d.protocolo) d.protocolo = Utilities.formatDate(new Date(), CONFIG.FUSO, 'yyyyMMdd-HHmmss');
+    d.enviado_em = Utilities.formatDate(new Date(), CONFIG.FUSO, 'dd/MM/yyyy HH:mm');
 
-    var pdf = gerarPdf(d);
-    var arquivo = pastaDaComunidade(d.comunidade).createFile(pdf);
+    var arq = criarArquivos(d, null);
 
-    var sh = SpreadsheetApp.openById(prop('PLANILHA_ID')).getSheetByName('Inscrições');
-    sh.appendRow(CAMPOS.map(function (c) { return seguro(d[c[0]]); }).concat([arquivo.getUrl()]));
+    var sh = abaInscricoes();
+    var cab = garanteCabecalho(sh);
+    var linha = cab.map(function (t) {
+      if (t === COL.pasta) return arq.pasta;
+      if (t === COL.doc) return arq.doc;
+      if (t === COL.pdf) return arq.pdf;
+      if (t === COL.refazer) return false;
+      if (t === COL.atualizada) return '';
+      var k = chaveDoTitulo(t);
+      return k ? paraPlanilha(k, d[k]) : '';
+    });
+    sh.appendRow(linha);
+    sh.getRange(sh.getLastRow(), cab.indexOf(COL.refazer) + 1).insertCheckboxes();
 
-    enviarEmails(d, pdf);
+    avisar(d, arq);
     return json({ ok: true, protocolo: d.protocolo });
   } catch (err) {
     console.error(err);
@@ -112,10 +183,103 @@ function doPost(e) {
   }
 }
 
-function gerarPdf(d) {
-  var html = '<html><head><meta charset="utf-8"></head><body>' + renderFicha(d, logos()) + '</body></html>';
-  var nomeArq = 'Crisma - ' + d.nome.replace(/[\\/:*?"<>|]/g, '') + ' - ' + d.protocolo + '.pdf';
-  return Utilities.newBlob(html, 'text/html', 'ficha.html').getAs('application/pdf').setName(nomeArq);
+/* ======================= Refazer ficha ======================= */
+
+/** Gatilho da planilha: roda quando alguém edita. Só age na coluna "Refazer ficha". */
+function aoEditar(e) {
+  var sh = e.range.getSheet();
+  if (sh.getName() !== 'Inscrições') return;
+  var cab = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
+  var col = cab.indexOf(COL.refazer) + 1;
+  if (!col || e.range.getColumn() > col || e.range.getLastColumn() < col) return;
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    for (var r = e.range.getRow(); r <= e.range.getLastRow(); r++) {
+      if (r < 2 || sh.getRange(r, col).getValue() !== true) continue;
+      var status = sh.getRange(r, cab.indexOf(COL.atualizada) + 1);
+      try {
+        status.setValue('Refazendo…');
+        SpreadsheetApp.flush();
+        refazerLinha(sh, cab, r);
+        status.setValue(Utilities.formatDate(new Date(), CONFIG.FUSO, 'dd/MM/yyyy HH:mm'));
+      } catch (err) {
+        console.error(err);
+        status.setValue('Erro: ' + err.message);
+      }
+      sh.getRange(r, col).setValue(false);
+    }
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function refazerLinha(sh, cab, r) {
+  var vals = sh.getRange(r, 1, 1, cab.length).getValues()[0];
+  var d = {};
+  cab.forEach(function (t, i) {
+    var k = chaveDoTitulo(t);
+    if (k) d[k] = daPlanilha(k, vals[i]);
+  });
+  if (!d.nome) throw new Error('linha sem nome');
+  var pastaAnt = idDaUrl(vals[cab.indexOf(COL.pasta)]);
+  var antigos = [idDaUrl(vals[cab.indexOf(COL.doc)]), idDaUrl(vals[cab.indexOf(COL.pdf)])];
+
+  var arq = criarArquivos(d, pastaAnt);
+  antigos.forEach(function (id) { if (id) try { DriveApp.getFileById(id).setTrashed(true); } catch (e) {} });
+
+  sh.getRange(r, cab.indexOf(COL.pasta) + 1).setValue(arq.pasta);
+  sh.getRange(r, cab.indexOf(COL.doc) + 1).setValue(arq.doc);
+  sh.getRange(r, cab.indexOf(COL.pdf) + 1).setValue(arq.pdf);
+}
+
+/* ======================= Arquivos ======================= */
+
+/**
+ * Cria (ou reaproveita) a pasta do crismando e gera o Docs e o PDF dentro dela.
+ * Se a comunidade ou o nome mudaram, a pasta é movida/renomeada.
+ */
+function criarArquivos(d, pastaId) {
+  var nomePasta = limpaNome(d.nome) + ' - ' + (d.protocolo || 'sem protocolo');
+  var destino = pastaDaComunidade(d.comunidade);
+  var pasta = null;
+  if (pastaId) try { pasta = DriveApp.getFolderById(pastaId); } catch (e) { pasta = null; }
+  if (pasta) {
+    if (pasta.getName() !== nomePasta) pasta.setName(nomePasta);
+    var pais = pasta.getParents();
+    if (!pais.hasNext() || pais.next().getId() !== destino.getId()) pasta.moveTo(destino);
+  } else {
+    pasta = destino.createFolder(nomePasta);
+  }
+
+  var nomeArq = 'Ficha de Crisma - ' + limpaNome(d.nome);
+
+  var pdf = Utilities.newBlob(fichaDocumento(d, logosEmbutidos()), 'text/html', 'ficha.html')
+    .getAs('application/pdf').setName(nomeArq + '.pdf');
+  var arqPdf = pasta.createFile(pdf);
+
+  var doc = criarDocs(fichaDocumento(d, logosUrl()), nomeArq, pasta.getId());
+
+  return { pasta: pasta.getUrl(), doc: doc, pdf: arqPdf.getUrl(), pdfBlob: pdf };
+}
+
+/** Converte o HTML da ficha em um Google Docs (pela API do Drive, sem ativar nada extra). */
+function criarDocs(html, nome, pastaId) {
+  var limite = 'ficha_' + Utilities.getUuid();
+  var meta = { name: nome, mimeType: 'application/vnd.google-apps.document', parents: [pastaId] };
+  var corpo = '--' + limite + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify(meta) +
+              '\r\n--' + limite + '\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n' + html +
+              '\r\n--' + limite + '--';
+  var r = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {
+    method: 'post',
+    contentType: 'multipart/related; boundary=' + limite,
+    payload: Utilities.newBlob(corpo).getBytes(),
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
+    muteHttpExceptions: true
+  });
+  if (r.getResponseCode() >= 300) throw new Error('Docs: ' + r.getContentText().slice(0, 200));
+  return 'https://docs.google.com/document/d/' + JSON.parse(r.getContentText()).id + '/edit';
 }
 
 function pastaDaComunidade(nome) {
@@ -125,29 +289,31 @@ function pastaDaComunidade(nome) {
   return it.hasNext() ? it.next() : raiz.createFolder(nome);
 }
 
-function enviarEmails(d, pdf) {
-  var assunto = 'Inscrição de Crisma — ' + d.nome + ' (' + (d.comunidade || 'sem comunidade') + ')';
-  if (CONFIG.EMAIL_SECRETARIA) {
-    MailApp.sendEmail({
-      to: CONFIG.EMAIL_SECRETARIA,
-      subject: assunto,
-      body: 'Nova inscrição recebida.\n\nNome: ' + d.nome + '\nComunidade: ' + d.comunidade +
-            '\nTelefone: ' + d.telefone + '\nProtocolo: ' + d.protocolo + '\n\nA ficha está em anexo.',
-      attachments: [pdf]
-    });
-  }
+function avisar(d, arq) {
+  if (!CONFIG.EMAIL_SECRETARIA) return;
+  MailApp.sendEmail({
+    to: CONFIG.EMAIL_SECRETARIA,
+    subject: 'Inscrição de Crisma — ' + d.nome + ' (' + (d.comunidade || 'sem comunidade') + ')',
+    body: 'Nova inscrição recebida.\n\nNome: ' + d.nome + '\nComunidade: ' + d.comunidade +
+          '\nTelefone: ' + d.telefone + '\nProtocolo: ' + d.protocolo + '\n\nPasta: ' + arq.pasta,
+    attachments: [arq.pdfBlob]
+  });
 }
 
-/** Busca os logos do site e guarda em cache (vão embutidos no PDF). */
-function logos() {
-  var cache = CacheService.getScriptCache();
-  var out = {};
+/* ======================= Logos ======================= */
+
+function logosUrl() {
+  return { paroquia: CONFIG.SITE_URL + '/img/paroquia.jpg', diocese: CONFIG.SITE_URL + '/img/diocese.jpg' };
+}
+
+/** Para o PDF os logos vão embutidos (o conversor não busca imagens na internet). */
+function logosEmbutidos() {
+  var cache = CacheService.getScriptCache(), out = {}, urls = logosUrl();
   ['paroquia', 'diocese'].forEach(function (n) {
     var v = cache.get('logo_' + n);
     if (!v) {
       try {
-        var b = UrlFetchApp.fetch(CONFIG.SITE_URL + '/img/' + n + '.jpg').getBlob();
-        v = 'data:image/jpeg;base64,' + Utilities.base64Encode(b.getBytes());
+        v = 'data:image/jpeg;base64,' + Utilities.base64Encode(UrlFetchApp.fetch(urls[n]).getBlob().getBytes());
         cache.put('logo_' + n, v, 21600);
       } catch (e) { v = ''; }
     }
@@ -156,18 +322,60 @@ function logos() {
   return out;
 }
 
+/* ======================= Conversões planilha <-> ficha ======================= */
+
+function chaveDoTitulo(t) {
+  var todos = CAMPOS.concat(CAMPOS_PAROQUIA);
+  for (var i = 0; i < todos.length; i++) if (todos[i][1] === t) return todos[i][0];
+  return null;
+}
+
+/** Valor do site -> como fica na planilha (legível e fácil de editar). */
+function paraPlanilha(k, v) {
+  if (SIM_NAO.indexOf(k) >= 0) return v === 'sim' ? 'SIM' : v === 'nao' ? 'NÃO' : '';
+  if (k === 'nascimento' && /^\d{4}-\d{2}-\d{2}$/.test(v)) return "'" + v.split('-').reverse().join('/');
+  if (k === 'enviado_em' || k === 'protocolo' || k === 'cep' || k === 'telefone') return v ? "'" + v : '';
+  return seguro(v);
+}
+
+/** Valor da planilha -> formato que a ficha usa. */
+function daPlanilha(k, v) {
+  if (v instanceof Date) {
+    if (k === 'nascimento') return Utilities.formatDate(v, CONFIG.FUSO, 'yyyy-MM-dd');
+    if (k === 'enviado_em') return Utilities.formatDate(v, CONFIG.FUSO, 'dd/MM/yyyy HH:mm');
+    return Utilities.formatDate(v, CONFIG.FUSO, 'dd/MM/yyyy');
+  }
+  v = String(v == null ? '' : v).trim();
+  if (SIM_NAO.indexOf(k) >= 0) {
+    var s = v.toLowerCase().replace('ã', 'a');
+    return s === 'sim' || s === 's' ? 'sim' : s === 'nao' || s === 'n' ? 'nao' : '';
+  }
+  if (k === 'nascimento') {
+    var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(v);
+    if (m) return m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+  }
+  if (k === 'sexo') return v.charAt(0).toUpperCase();
+  return v;
+}
+
+function idDaUrl(u) {
+  var m = /[-\w]{25,}/.exec(String(u || ''));
+  return m ? m[0] : null;
+}
+
+function limpaNome(s) { return String(s || '').replace(/[\\/:*?"<>|]/g, '').trim(); }
+
 /** Evita que um texto digitado vire fórmula na planilha. */
 function seguro(v) { return /^[=+\-@]/.test(v) ? "'" + v : v; }
 function prop(k) { return PropertiesService.getScriptProperties().getProperty(k); }
 function json(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 
-/** Teste pelo editor: gera uma ficha de exemplo na pasta do Drive. */
+/** Teste pelo editor: cria uma inscrição de exemplo (pasta com Docs e PDF). */
 function testar() {
   var d = { protocolo: 'TESTE', nome: 'Maria de Teste', telefone: '(11) 90000-0000', comunidade: 'Matriz São José',
             nascimento: '2011-03-19', sexo: 'F', batizado: 'sim', batismo_diocese: 'Santo André', batismo_paroquia: 'São José',
-            consentimento: 'sim' };
-  var r = doPost({ postData: { contents: JSON.stringify(d) } });
-  Logger.log(r.getContent());
+            comunhao: 'nao', consentimento: 'sim' };
+  Logger.log(doPost({ postData: { contents: JSON.stringify(d) } }).getContent());
 }
 
 
@@ -175,9 +383,9 @@ function testar() {
 
 /*
  * Ficha de Inscrição de Crisma — Paróquia São José (Mauá/SP)
- * Gera o HTML da ficha (A4, 2 páginas). Usado pelo Google Apps Script para gerar o PDF.
- * JavaScript simples (ES5) e layout em tabelas, porque o conversor de PDF do Google é limitado.
- * Cores de fundo vão também como atributo bgcolor: o conversor ignora background em CSS.
+ * Gera o HTML da ficha (A4, 2 páginas). O Google Apps Script usa este HTML
+ * para gerar o PDF e também o Google Docs editável.
+ * Tudo com estilo inline e tabelas: é o que o PDF e o Docs do Google entendem melhor.
  */
 
 var PAROQUIA = {
@@ -188,7 +396,16 @@ var PAROQUIA = {
   rodape2: 'Fone: (11) 4513-4564 | E-mail: saojose.ma@diocesesa.org.br'
 };
 
-var FICHA_COR = { secao: '#e9dfcc', paroquia: '#eeeeee' };
+var FS = {
+  fonte: 'font-family:Arial,Helvetica,sans-serif;',
+  tabela: 'width:100%;border-collapse:collapse;',
+  borda: '0.5pt solid #9a9a9a',
+  bordaSec: '0.5pt solid #9a8b72',
+  rotulo: 'font-size:6.5pt;color:#666666;text-transform:uppercase;letter-spacing:0.3pt;',
+  valor: 'font-size:10.5pt;font-weight:bold;color:#0d2a6b;',
+  corSecao: '#e9dfcc',
+  corParoquia: '#eeeeee'
+};
 
 function fichaEsc(v) {
   return String(v == null ? '' : v)
@@ -210,90 +427,78 @@ function fichaIdade(iso) {
   return a >= 0 && a < 120 ? a + ' anos' : '';
 }
 
-function fichaSimNao(v) {
-  return v === 'sim' ? 'SIM' : v === 'nao' ? 'NÃO' : '';
-}
+function fichaSimNao(v) { return v === 'sim' ? 'SIM' : v === 'nao' ? 'NÃO' : ''; }
+function fichaSexo(v) { return v === 'M' ? 'Masculino' : v === 'F' ? 'Feminino' : ''; }
 
-function fichaSexo(v) {
-  return v === 'M' ? 'Masculino' : v === 'F' ? 'Feminino' : '';
-}
-
-/* Uma caixa: rótulo pequeno em cima, resposta embaixo. */
+/* Caixa: rótulo pequeno em cima, resposta embaixo. */
 function fichaCx(rotulo, valor, largura) {
-  return '<td class="cx" style="width:' + largura + '%">' +
-         '<div class="l">' + rotulo + '</div>' +
-         '<div class="v">' + (valor ? fichaEsc(valor) : '&nbsp;') + '</div></td>';
+  return '<td style="width:' + largura + '%;border:' + FS.borda + ';padding:2.5pt 5pt 3pt;vertical-align:top">' +
+         '<p style="margin:0;' + FS.rotulo + '">' + rotulo + '</p>' +
+         '<p style="margin:1pt 0 0;' + FS.valor + '">' + (valor ? fichaEsc(valor) : '&nbsp;') + '</p></td>';
 }
 
 function fichaLinha(caixas) {
-  return '<table class="g"><tr>' + caixas.join('') + '</tr></table>';
+  return '<table style="' + FS.tabela + '"><tr>' + caixas.join('') + '</tr></table>';
 }
 
 function fichaSecao(num, titulo, cor, nota) {
-  return '<table class="sec"><tr><td bgcolor="' + cor + '" style="background:' + cor + '">' +
-         (num ? '<span class="n">' + num + '</span>' : '') + titulo + '</td>' +
-         (nota ? '<td bgcolor="' + cor + '" class="nota" style="background:' + cor + '">' + nota + '</td>' : '') +
-         '</tr></table>';
+  var td = 'background-color:' + cor + ';border:' + FS.bordaSec + ';padding:3.5pt 6pt;';
+  return '<p style="margin:9pt 0 0;font-size:2pt">&nbsp;</p>' +
+    '<table style="' + FS.tabela + '"><tr>' +
+    '<td bgcolor="' + cor + '" style="' + td + 'font-size:9.5pt;font-weight:bold;letter-spacing:0.5pt">' +
+      (num ? num + '&nbsp;&nbsp;' : '') + titulo.toUpperCase() + '</td>' +
+    (nota ? '<td bgcolor="' + cor + '" style="' + td + 'text-align:right;font-size:8.5pt;font-style:italic;color:#c62828">' + nota + '</td>' : '') +
+    '</tr></table>';
+}
+
+/* Tabela com cabeçalho de colunas (Sacramentos, Pais). */
+function fichaTabela(colunas, larguras, linhas) {
+  var th = 'border:' + FS.borda + ';padding:2.5pt 5pt;text-align:left;font-weight:normal;' + FS.rotulo;
+  var h = '<table style="' + FS.tabela + '"><tr>';
+  colunas.forEach(function (c, i) { h += '<td style="width:' + larguras[i] + '%;' + th + '">' + (c || '&nbsp;') + '</td>'; });
+  h += '</tr>';
+  linhas.forEach(function (l) {
+    h += '<tr><td style="border:' + FS.borda + ';padding:3.5pt 5pt;font-size:8.5pt;font-weight:bold;color:#333333">' + l[0] + '</td>';
+    for (var i = 1; i < l.length; i++) {
+      h += '<td style="border:' + FS.borda + ';padding:3.5pt 5pt;' + FS.valor + '">' + (l[i] ? fichaEsc(l[i]) : '&nbsp;') + '</td>';
+    }
+    h += '</tr>';
+  });
+  return h + '</table>';
 }
 
 function fichaCabecalho(logos) {
-  return '' +
-    '<table class="cab"><tr>' +
-      '<td style="width:26mm">' + (logos.paroquia ? '<img src="' + logos.paroquia + '" style="width:22mm;height:22mm">' : '') + '</td>' +
-      '<td><div class="dio">' + PAROQUIA.diocese + '</div>' +
-          '<div class="par">' + PAROQUIA.nome + '</div>' +
-          '<div class="cnpj">CNPJ: ' + PAROQUIA.cnpj + '</div></td>' +
-      '<td style="width:26mm;text-align:right">' + (logos.diocese ? '<img src="' + logos.diocese + '" style="width:21mm;height:21mm">' : '') + '</td>' +
+  var img = function (src, t) { return src ? '<img src="' + src + '" width="' + t + '" height="' + t + '" style="width:' + t + 'pt;height:' + t + 'pt">' : ''; };
+  return '<table style="' + FS.tabela + '"><tr>' +
+    '<td style="width:20%;vertical-align:middle">' + img(logos.paroquia, 62) + '</td>' +
+    '<td style="vertical-align:middle">' +
+      '<p style="margin:0;font-size:12pt">' + PAROQUIA.diocese + '</p>' +
+      '<p style="margin:3pt 0 0;font-size:14pt;font-weight:bold">' + PAROQUIA.nome + '</p>' +
+      '<p style="margin:0;font-size:8.5pt">CNPJ: ' + PAROQUIA.cnpj + '</p></td>' +
+    '<td style="width:20%;vertical-align:middle;text-align:right">' + img(logos.diocese, 58) + '</td>' +
     '</tr></table>';
 }
 
 function renderFicha(d, logos) {
   d = d || {};
   logos = logos || {};
-  var css = '' +
-    '@page{size:A4;margin:9mm 12mm}' +
-    '.ficha{font-family:Arial,Helvetica,sans-serif;color:#111;width:182mm;margin:0 auto}' +
-    '.ficha table{width:100%;border-collapse:collapse}' +
-    '.ficha .cab td{padding:0;vertical-align:middle}' +
-    '.ficha .dio{font-size:12pt}' +
-    '.ficha .par{font-size:14pt;font-weight:bold;margin-top:1.5mm}' +
-    '.ficha .cnpj{font-size:8.5pt}' +
-    '.ficha .tit td{vertical-align:bottom;padding:3mm 0 1.5mm;border-bottom:1.5px solid #000}' +
-    '.ficha .tit h1{font-size:16pt;margin:0}' +
-    '.ficha .tit .info{text-align:right;font-size:8pt;color:#555;line-height:1.35}' +
-    '.ficha .tit .info b{color:#111;font-size:10.5pt}' +
-    '.ficha .sec{margin-top:3.5mm}' +
-    '.ficha .sec td{font-size:9.5pt;font-weight:bold;letter-spacing:.06em;text-transform:uppercase;padding:1.3mm 2mm;border-top:0.6px solid #9a8b72;border-bottom:0.6px solid #9a8b72}' +
-    '.ficha .sec td:first-child{border-left:0.6px solid #9a8b72}' +
-    '.ficha .sec td:last-child{border-right:0.6px solid #9a8b72}' +
-    '.ficha .sec .n{display:inline-block;width:4.5mm}' +
-    '.ficha .sec td.nota{text-align:right;text-transform:none;letter-spacing:0;font-style:italic;color:#c62828;font-size:8.5pt}' +
-    '.ficha .g td.cx{border:0.6px solid #9a9a9a;border-top:0;padding:0.9mm 2mm 1.1mm;vertical-align:top}' +
-    '.ficha .l{font-size:6.8pt;color:#666;text-transform:uppercase;letter-spacing:.04em}' +
-    '.ficha .v{font-size:10.5pt;font-weight:bold;color:#0d2a6b;min-height:4.6mm;margin-top:0.4mm}' +
-    '.ficha .tb td,.ficha .tb th{border:0.6px solid #9a9a9a;border-top:0;padding:1.3mm 2mm;text-align:left;vertical-align:middle}' +
-    '.ficha .tb th{font-size:6.8pt;color:#666;text-transform:uppercase;letter-spacing:.04em;font-weight:normal}' +
-    '.ficha .tb td.r{font-size:8.5pt;color:#333;font-weight:bold}' +
-    '.ficha .tb td.v2{font-size:10.5pt;font-weight:bold;color:#0d2a6b}' +
-    '.ficha .assin{margin-top:10mm;text-align:right}' +
-    '.ficha .assin div{display:inline-block;width:80mm;border-top:0.8px solid #000;text-align:center;font-size:8pt;color:#333;padding-top:1mm}' +
-    '.ficha .rod{margin-top:5mm;border-top:0.6px solid #000;text-align:center;font-size:8pt;color:#333;padding-top:1.2mm;line-height:1.4}' +
-    '.ficha .pg2{page-break-before:always;break-before:page}' +
-    '.ficha .pg2 h2{font-size:18pt;margin:18mm 0 8mm}' +
-    '.ficha .pg2 p{font-size:12.5pt;margin:2.5mm 0}';
+  var nat = function (n, uf) { return [n, uf].filter(function (x) { return x; }).join(' / '); };
 
-  var h = '<style>' + css + '</style><div class="ficha">';
+  var h = '<div style="' + FS.fonte + 'color:#111111">';
 
   // ---------- Cabeçalho ----------
   h += fichaCabecalho(logos);
-  h += '<table class="tit"><tr><td><h1>Inscrição de Crisma</h1></td><td class="info">' +
-       (d.comunidade ? 'Comunidade: <b>' + fichaEsc(d.comunidade) + '</b><br>' : '') +
-       (d.protocolo ? 'Inscrição online nº ' + fichaEsc(d.protocolo) : '') +
-       (d.enviado_em ? ' · ' + fichaEsc(d.enviado_em) : '') +
+  h += '<table style="' + FS.tabela + 'margin-top:6pt"><tr>' +
+       '<td style="border-bottom:1.2pt solid #000000;padding:0 0 4pt;vertical-align:bottom">' +
+         '<p style="margin:0;font-size:16pt;font-weight:bold">Inscrição de Crisma</p></td>' +
+       '<td style="border-bottom:1.2pt solid #000000;padding:0 0 4pt;vertical-align:bottom;text-align:right;font-size:8pt;color:#555555">' +
+         (d.comunidade ? 'Comunidade: <b style="font-size:10.5pt;color:#111111">' + fichaEsc(d.comunidade) + '</b><br>' : '') +
+         (d.protocolo ? 'Inscrição online nº ' + fichaEsc(d.protocolo) : '') +
+         (d.enviado_em ? ' · ' + fichaEsc(d.enviado_em) : '') +
        '</td></tr></table>';
 
   // ---------- 1. Crismando ----------
-  h += fichaSecao('1', 'Crismando', FICHA_COR.secao);
+  h += fichaSecao('1', 'Crismando', FS.corSecao);
   h += fichaLinha([fichaCx('Nome completo', d.nome, 78), fichaCx('Sexo', fichaSexo(d.sexo), 22)]);
   h += fichaLinha([fichaCx('Data de nascimento', fichaData(d.nascimento), 24), fichaCx('Idade', fichaIdade(d.nascimento), 14),
                    fichaCx('Naturalidade', d.naturalidade, 48), fichaCx('UF', d.naturalidade_uf, 14)]);
@@ -302,46 +507,50 @@ function renderFicha(d, logos) {
   h += fichaLinha([fichaCx('Bairro', d.bairro, 48), fichaCx('Cidade', d.cidade, 38), fichaCx('UF', d.uf, 14)]);
 
   // ---------- 2. Sacramentos ----------
-  h += fichaSecao('2', 'Sacramentos', FICHA_COR.secao);
-  h += '<table class="tb"><tr><th style="width:22%">&nbsp;</th><th style="width:14%">Recebeu?</th><th style="width:32%">Diocese</th><th style="width:32%">Paróquia</th></tr>' +
-       '<tr><td class="r">Batismo</td><td class="v2">' + fichaSimNao(d.batizado) + '&nbsp;</td><td class="v2">' + fichaEsc(d.batismo_diocese) + '&nbsp;</td><td class="v2">' + fichaEsc(d.batismo_paroquia) + '&nbsp;</td></tr>' +
-       '<tr><td class="r">1ª Eucaristia</td><td class="v2">' + fichaSimNao(d.comunhao) + '&nbsp;</td><td class="v2">' + fichaEsc(d.comunhao_diocese) + '&nbsp;</td><td class="v2">' + fichaEsc(d.comunhao_paroquia) + '&nbsp;</td></tr></table>';
+  h += fichaSecao('2', 'Sacramentos', FS.corSecao);
+  h += fichaTabela(['', 'Recebeu?', 'Diocese', 'Paróquia'], [22, 14, 32, 32], [
+    ['Batismo', fichaSimNao(d.batizado), d.batismo_diocese, d.batismo_paroquia],
+    ['1ª Eucaristia', fichaSimNao(d.comunhao), d.comunhao_diocese, d.comunhao_paroquia]
+  ]);
 
   // ---------- 3. Pais ----------
-  h += fichaSecao('3', 'Pais', FICHA_COR.secao);
-  var nat = function (n, uf) { return [n, uf].filter(function (x) { return x; }).join(' / '); };
-  var linhaPais = function (rot, a, b) {
-    return '<tr><td class="r">' + rot + '</td><td class="v2">' + fichaEsc(a) + '&nbsp;</td><td class="v2">' + fichaEsc(b) + '&nbsp;</td></tr>';
-  };
-  h += '<table class="tb"><tr><th style="width:22%">&nbsp;</th><th style="width:39%">Pai</th><th style="width:39%">Mãe</th></tr>' +
-       linhaPais('Nome', d.pai_nome, d.mae_nome) +
-       linhaPais('Estado civil', d.pai_estado_civil, d.mae_estado_civil) +
-       linhaPais('Naturalidade / UF', nat(d.pai_naturalidade, d.pai_uf), nat(d.mae_naturalidade, d.mae_uf)) +
-       linhaPais('É crismado(a)?', fichaSimNao(d.pai_crismado), fichaSimNao(d.mae_crismado)) +
-       '</table>';
+  h += fichaSecao('3', 'Pais', FS.corSecao);
+  h += fichaTabela(['', 'Pai', 'Mãe'], [22, 39, 39], [
+    ['Nome', d.pai_nome, d.mae_nome],
+    ['Estado civil', d.pai_estado_civil, d.mae_estado_civil],
+    ['Naturalidade / UF', nat(d.pai_naturalidade, d.pai_uf), nat(d.mae_naturalidade, d.mae_uf)],
+    ['É crismado(a)?', fichaSimNao(d.pai_crismado), fichaSimNao(d.mae_crismado)]
+  ]);
 
   // ---------- Uso da paróquia ----------
-  h += fichaSecao('', 'Uso da paróquia', FICHA_COR.paroquia, 'Preenchimento exclusivo da paróquia / comunidades');
-  h += fichaLinha([fichaCx('Padrinho / Madrinha', '', 100)]);
-  h += fichaLinha([fichaCx('Celebrante', '', 50), fichaCx('Local', '', 30), fichaCx('Data', '', 20)]);
-  h += fichaLinha([fichaCx('Livro', '', 34), fichaCx('Folha', '', 33), fichaCx('Número', '', 33)]);
-  h += fichaLinha([fichaCx('Início da preparação', '', 25), fichaCx('Fim da preparação', '', 25), fichaCx('Catequista', '', 50)]);
+  h += fichaSecao('', 'Uso da paróquia', FS.corParoquia, 'Preenchimento exclusivo da paróquia / comunidades');
+  h += fichaLinha([fichaCx('Padrinho / Madrinha', d.padrinho, 100)]);
+  h += fichaLinha([fichaCx('Celebrante', d.celebrante, 50), fichaCx('Local', d.local, 30), fichaCx('Data', d.data_celebracao, 20)]);
+  h += fichaLinha([fichaCx('Livro', d.livro, 34), fichaCx('Folha', d.folha, 33), fichaCx('Número', d.numero_registro, 33)]);
+  h += fichaLinha([fichaCx('Início da preparação', d.inicio_preparacao, 25), fichaCx('Fim da preparação', d.fim_preparacao, 25),
+                   fichaCx('Catequista', d.catequista, 50)]);
 
-  h += '<div class="assin"><div>Assinatura do responsável</div></div>';
-  h += '<div class="rod">' + PAROQUIA.rodape1 + '<br>' + PAROQUIA.rodape2 + '</div>';
+  h += '<p style="margin:30pt 0 0;text-align:right;font-size:8pt;color:#333333">' +
+       '_______________________________________________<br>Assinatura do responsável&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</p>';
+  h += '<p style="margin:12pt 0 0;padding-top:4pt;border-top:0.5pt solid #000000;text-align:center;font-size:8pt;color:#333333">' +
+       PAROQUIA.rodape1 + '<br>' + PAROQUIA.rodape2 + '</p>';
 
   // ---------- Página 2 ----------
-  h += '<div class="pg2">' + fichaCabecalho(logos) +
-       '<h2>Juntar cópias das documentações abaixo:</h2>' +
-       '<p>(&nbsp;&nbsp;&nbsp;) RG do Responsável</p>' +
-       '<p>(&nbsp;&nbsp;&nbsp;) RG ou Certidão de Nascimento do catequizando</p>' +
-       '<p>(&nbsp;&nbsp;&nbsp;) Certidão de Batismo</p>' +
-       '<p>(&nbsp;&nbsp;&nbsp;) Certificado da 1ª Eucaristia</p>' +
-       '<p>(&nbsp;&nbsp;&nbsp;) Comprovante de Endereço</p>' +
-       '<p style="margin-top:6mm">Observação: a idade para o Crisma é de 14 a 17 anos.</p>' +
+  h += '<div style="page-break-before:always">' + fichaCabecalho(logos) +
+       '<p style="margin:44pt 0 20pt;font-size:18pt;font-weight:bold">Juntar cópias das documentações abaixo:</p>' +
+       ['RG do Responsável', 'RG ou Certidão de Nascimento do catequizando', 'Certidão de Batismo',
+        'Certificado da 1ª Eucaristia', 'Comprovante de Endereço'].map(function (t) {
+         return '<p style="margin:6pt 0;font-size:12.5pt">(&nbsp;&nbsp;&nbsp;) ' + t + '</p>';
+       }).join('') +
+       '<p style="margin:16pt 0 0;font-size:12.5pt">Observação: a idade para o Crisma é de 14 a 17 anos.</p>' +
        '</div>';
 
-  h += '</div>';
-  return h;
+  return h + '</div>';
+}
+
+/* Documento HTML completo (com margens de página para o PDF). */
+function fichaDocumento(d, logos) {
+  return '<html><head><meta charset="utf-8"><style>@page{size:A4;margin:26pt 34pt}body{margin:0}</style></head><body>' +
+         renderFicha(d, logos) + '</body></html>';
 }
 

@@ -1,25 +1,17 @@
-# Inscrição de Crisma: como colocar no ar
+# Inscrição de Crisma: como funciona e como atualizar
 
-Leva uns 15 minutos e tudo é gratuito.
+## Como funciona
+- Cada inscrição vira **uma linha na planilha** e **uma pasta** no Drive:
+  `Inscrições Crisma / <Comunidade> / <Nome - Protocolo> /` com a ficha em **Docs** (editável) e em **PDF**.
+- Para corrigir: altere a linha na planilha e marque **Refazer ficha**. O Docs e o PDF são refeitos.
+  Edições feitas direto no Docs se perdem ao refazer; os campos da paróquia (padrinho, catequista…) ficam na planilha.
+- Comunidades: aba **Comunidades** da planilha, uma por linha. O site lê essa lista.
 
-## 1. Google (planilha, PDF e e-mail)
-1. Abra script.google.com e clique em **Novo projeto**.
-2. Cole o conteúdo de `google/TUDO.gs` no arquivo `Code.gs` (é um arquivo só).
-   Faça pelo computador: no celular o editor do Google estraga o código colado.
-4. Escolha a função `setup` no topo, clique em **Executar** e autorize. A pasta e a planilha aparecem no seu Drive.
-5. Clique em **Implantar** > Nova implantação > App da Web.
-   - Executar como: **Eu**. Quem pode acessar: **Qualquer pessoa**.
-6. Copie a URL que termina em `/exec`.
+## Atualizar o script (sempre pelo computador)
+1. script.google.com > projeto > apague o `Code.gs` e cole `google/TUDO.gs`. Salve.
+2. Rode **setup** (pode pedir autorização de novo).
+3. **Implantar > Nova implantação > App da Web** (Executar como: Eu; Acesso: Qualquer pessoa).
+4. Coloque a URL `/exec` nova em `SCRIPT_URL` no `index.html`.
 
-## 2. Página (GitHub Pages)
-1. Crie um repositório **público**, por exemplo `crisma-sao-jose`, e envie `index.html`, `ficha.js` e a pasta `img/`.
-2. No `index.html`, cole a URL `/exec` em `SCRIPT_URL` e ajuste a lista `COMUNIDADES`.
-3. No repositório: Settings > Pages > Branch `main` > Save.
-4. No `Code.gs`, preencha `SITE_URL` com o link do Pages e `EMAIL_SECRETARIA`.
-   Depois disso, faça **Implantar > Gerenciar implantações > Editar > Nova versão**.
-
-## 3. Testar
-Rode a função `testar` no Apps Script. Uma ficha de exemplo vai para a pasta e para o seu e-mail.
-
-## Depois do aval
-Preencha `CREDITO` no `index.html` para o rodapé "Desenvolvido por…".
+## Testar
+Rode **testar** no editor: cria a pasta "Maria de Teste" com Docs e PDF.
