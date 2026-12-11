@@ -141,13 +141,7 @@ function listaComunidades() {
 /* ======================= Site ======================= */
 
 /** O site chama isto para saber quais comunidades mostrar. */
-function doGet(e) {
-  // Diagnóstico temporário: a API do Docs responde para este script?
-  if (e && e.parameter && e.parameter.diag === 'docs') {
-    var r = UrlFetchApp.fetch('https://docs.googleapis.com/v1/documents/1bxSTkO9kmBzcGF1wnrk21hG4UKKsJmhq3Lj-hNewoco?fields=title',
-      { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
-    return json({ codigo: r.getResponseCode(), resposta: r.getContentText().replace(/\s+/g, ' ').slice(0, 400) });
-  }
+function doGet() {
   return json({ ok: true, comunidades: listaComunidades() });
 }
 
