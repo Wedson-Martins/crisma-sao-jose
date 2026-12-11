@@ -183,16 +183,7 @@ function listaComunidades() {
 /* ======================= Site ======================= */
 
 /** O site chama isto para saber quais comunidades mostrar. */
-function doGet(e) {
-  // TEMPORÁRIO: organiza as pastas e faz o primeiro backup. Sai no próximo commit.
-  if (e && e.parameter && e.parameter.diag === 'organizar') {
-    try {
-      organizarPastas(); backupPlanilha();
-      var p = PropertiesService.getScriptProperties();
-      return json({ ok: true, raiz: p.getProperty('PASTA_RAIZ_ID'), comp: p.getProperty('PASTA_ID'), bk: p.getProperty('BACKUP_ID'),
-        gatilhos: ScriptApp.getProjectTriggers().map(function (t) { return t.getHandlerFunction(); }) });
-    } catch (x) { return json({ ok: false, erro: String(x) }); }
-  }
+function doGet() {
   return json({ ok: true, comunidades: listaComunidades() });
 }
 
