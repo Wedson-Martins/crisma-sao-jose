@@ -184,21 +184,7 @@ function listaComunidades() {
 /* ======================= Site ======================= */
 
 /** O site chama isto para saber quais comunidades mostrar. */
-function doGet(e) {
-  // TEMPORÁRIO: cria a coluna "Apagar ficha" e testa na linha de teste 8. Sai no próximo commit.
-  if (e && e.parameter && e.parameter.diag === 'apagar8') {
-    try {
-      setup();
-      var sh = abaInscricoes();
-      var cab = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
-      if (sh.getRange(8, cab.indexOf(titulo('protocolo')) + 1).getValue() !== '20261211-X34Z') return json({ ok: false, erro: 'linha 8 não é o teste' });
-      var pasta = idDaUrl(sh.getRange(8, cab.indexOf(COL.pasta) + 1).getValue());
-      apagarFicha(sh, cab, 8);
-      return json({ ok: true, pasta: pasta, lixeira: pasta ? DriveApp.getFolderById(pasta).isTrashed() : null,
-        status: sh.getRange(8, cab.indexOf(COL.atualizada) + 1).getValue(), colApagar: cab.indexOf(COL.apagar) + 1,
-        caixa: sh.getRange(2, cab.indexOf(COL.apagar) + 1).getDataValidation() ? 'sim' : 'não' });
-    } catch (x) { return json({ ok: false, erro: String(x) }); }
-  }
+function doGet() {
   return json({ ok: true, comunidades: listaComunidades() });
 }
 
