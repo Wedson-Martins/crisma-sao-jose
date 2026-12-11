@@ -141,45 +141,8 @@ function listaComunidades() {
 /* ======================= Site ======================= */
 
 /** O site chama isto para saber quais comunidades mostrar. */
-function doGet(e) {
-  var dg = e && e.parameter && e.parameter.diag;
-  if (dg) return json(diagTemp(dg));
+function doGet() {
   return json({ ok: true, comunidades: listaComunidades() });
-}
-
-/* TEMPORÁRIO: teste das cores no PDF e refazer a linha de teste 8. Sai no próximo commit. */
-function diagTemp(dg) {
-  try {
-    var pasta = DriveApp.getFolderById('1ChGcLoKhI3_OdgcA9kwngrZC5WbU4cJ5');
-    if (dg === 'pdfcor') {
-      var c = '#e9dfcc', b = 'border:0.5pt solid #9a8b72;padding:3.5pt 6pt;font-weight:bold;';
-      var pca = '-webkit-print-color-adjust:exact;print-color-adjust:exact;color-adjust:exact;';
-      var t = function (lbl, td) { return '<table style="width:100%;border-collapse:collapse;margin-top:8pt"><tr>' + td.replace('LBL', lbl) + '</tr></table>'; };
-      var png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGN4ef8MAAVJApVmce/sAAAAAElFTkSuQmCC';
-      var h = '<html><head><meta charset="utf-8"><style>@page{size:A4;margin:26pt 34pt}body{margin:0}</style></head><body>' +
-        t('A atual', '<td colspan="1" bgcolor="' + c + '" style="background-color:' + c + ';' + b + '">LBL</td>') +
-        t('B print-color-adjust', '<td bgcolor="' + c + '" style="background-color:' + c + ';' + pca + b + '">LBL</td>') +
-        t('C div dentro', '<td style="' + b + 'padding:0"><div style="background-color:' + c + ';padding:3.5pt 6pt">LBL</div></td>') +
-        t('D background shorthand', '<td style="background:' + c + ';' + b + '">LBL</td>') +
-        t('E gradient', '<td style="background-image:linear-gradient(' + c + ',' + c + ');' + b + '">LBL</td>') +
-        t('F background-image png', '<td style="background-image:url(' + png + ');background-repeat:repeat;' + b + '">LBL</td>') +
-        t('G box-shadow inset', '<td style="box-shadow:inset 0 0 0 100pt ' + c + ';' + b + '">LBL</td>') +
-        '<div style="margin-top:8pt;background-color:' + c + ';' + b + '">H div solto</div>' +
-        t('I tr bgcolor', '</tr><tr bgcolor="' + c + '" style="background-color:' + c + '"><td style="' + b + '">LBL</td>') +
-        '</body></html>';
-      var pdf = Utilities.newBlob(h, 'text/html', 't.html').getAs('application/pdf').setName('diag-cores.pdf');
-      return { ok: true, id: pasta.createFile(pdf).getId() };
-    }
-    if (dg === 'refazer8') {
-      var sh = abaInscricoes();
-      var cab = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
-      var prot = sh.getRange(8, cab.indexOf(titulo('protocolo')) + 1).getValue();
-      if (prot !== '20261211-X34Z') return { ok: false, erro: 'linha 8 não é o teste' };
-      var aviso = refazerLinha(sh, cab, 8);
-      return { ok: true, aviso: aviso, doc: sh.getRange(8, cab.indexOf(COL.doc) + 1).getValue(), pdf: sh.getRange(8, cab.indexOf(COL.pdf) + 1).getValue() };
-    }
-    return { ok: false };
-  } catch (x) { return { ok: false, erro: String(x) }; }
 }
 
 /** Recebe a inscrição enviada pelo site. */
