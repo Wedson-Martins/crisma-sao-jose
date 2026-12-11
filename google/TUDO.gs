@@ -572,7 +572,8 @@ function fichaRegua(larguras) {
 
 /* Faixa colorida com o título da seção (primeira linha da tabela da seção). */
 function fichaFaixa(num, titulo, cor, nota, total, corte) {
-  var td = 'background-color:' + cor + ';border:' + FS.bordaSec + ';padding:3.5pt 6pt;';
+  // print-color-adjust: sem isso o gerador de PDF do Google descarta o fundo colorido.
+  var td = 'background-color:' + cor + ';-webkit-print-color-adjust:exact;print-color-adjust:exact;border:' + FS.bordaSec + ';padding:3.5pt 6pt;';
   var t = (num ? num + '&nbsp;&nbsp;' : '') + titulo.toUpperCase();
   if (!nota) {
     return '<tr><td colspan="' + total + '" bgcolor="' + cor + '" style="' + td + 'font-size:9.5pt;font-weight:bold;letter-spacing:0.5pt">' + t + '</td></tr>';
@@ -727,7 +728,7 @@ function renderFicha(d, logos) {
 
 /* Documento HTML completo (com margens de página para o PDF). */
 function fichaDocumento(d, logos) {
-  return '<html><head><meta charset="utf-8"><style>@page{size:A4;margin:26pt 34pt}body{margin:0}</style></head><body>' +
+  return '<html><head><meta charset="utf-8"><style>@page{size:A4;margin:26pt 34pt}body{margin:0}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body>' +
          renderFicha(d, logos) + '</body></html>';
 }
 
