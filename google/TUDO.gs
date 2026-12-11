@@ -45,14 +45,14 @@ var CAMPOS_PAROQUIA = [
 ];
 
 var COL = {
-  pasta: 'Pasta', doc: 'Ficha (Docs)', pdf: 'Ficha (PDF)', refazer: 'Refazer ficha', atualizada: 'Ficha atualizada em'
+  pasta: 'Pasta', doc: 'Ficha (Docs)', pdf: 'Ficha (PDF)', refazer: 'Refazer ficha', atualizada: 'Ficha atualizada em', apagar: 'Apagar ficha'
 };
 
 var SIM_NAO = ['batizado', 'comunhao', 'pai_crismado', 'mae_crismado'];
 
 function todasColunas() {
   return CAMPOS.concat(CAMPOS_PAROQUIA).map(function (c) { return c[1]; })
-    .concat([COL.pasta, COL.doc, COL.pdf, COL.refazer, COL.atualizada]);
+    .concat([COL.pasta, COL.doc, COL.pdf, COL.refazer, COL.atualizada, COL.apagar]);
 }
 
 /* ======================= Configuração ======================= */
@@ -76,6 +76,7 @@ function setup() {
   // Caixinhas e listas SIM/NÃO.
   var linhas = Math.max(sh.getMaxRows() - 1, 1);
   sh.getRange(2, cab.indexOf(COL.refazer) + 1, linhas, 1).insertCheckboxes();
+  sh.getRange(2, cab.indexOf(COL.apagar) + 1, linhas, 1).insertCheckboxes();
   var regra = SpreadsheetApp.newDataValidation().requireValueInList(['SIM', 'NÃO'], true).setAllowInvalid(true).build();
   SIM_NAO.forEach(function (k) { sh.getRange(2, cab.indexOf(titulo(k)) + 1, linhas, 1).setDataValidation(regra); });
 
@@ -183,7 +184,21 @@ function listaComunidades() {
 /* ======================= Site ======================= */
 
 /** O site chama isto para saber quais comunidades mostrar. */
-function doGet() {
+function doGet(e) {
+  // TEMPORÁRIO: cria a coluna "Apagar ficha" e testa na linha de teste 8. Sai no próximo commit.
+  if (e && e.parameter && e.parameter.diag === 'apagar8') {
+    try {
+      setup();
+      var sh = abaInscricoes();
+      var cab = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
+      if (sh.getRange(8, cab.indexOf(titulo('protocolo')) + 1).getValue() !== '20261211-X34Z') return json({ ok: false, erro: 'linha 8 não é o teste' });
+      var pasta = idDaUrl(sh.getRange(8, cab.indexOf(COL.pasta) + 1).getValue());
+      apagarFicha(sh, cab, 8);
+      return json({ ok: true, pasta: pasta, lixeira: pasta ? DriveApp.getFolderById(pasta).isTrashed() : null,
+        status: sh.getRange(8, cab.indexOf(COL.atualizada) + 1).getValue(), colApagar: cab.indexOf(COL.apagar) + 1,
+        caixa: sh.getRange(2, cab.indexOf(COL.apagar) + 1).getDataValidation() ? 'sim' : 'não' });
+    } catch (x) { return json({ ok: false, erro: String(x) }); }
+  }
   return json({ ok: true, comunidades: listaComunidades() });
 }
 
@@ -207,7 +222,7 @@ function doPost(e) {
       if (t === COL.pasta) return arq.pasta;
       if (t === COL.doc) return arq.doc;
       if (t === COL.pdf) return arq.pdf;
-      if (t === COL.refazer) return false;
+      if (t === COL.refazer || t === COL.apagar) return false;
       if (t === COL.atualizada) return arq.aviso || '';
       var k = chaveDoTitulo(t);
       return k ? paraPlanilha(k, d[k]) : '';
@@ -215,6 +230,7 @@ function doPost(e) {
     var r = proximaLinha(sh, cab);
     sh.getRange(r, 1, 1, linha.length).setValues([linha]);
     sh.getRange(r, cab.indexOf(COL.refazer) + 1).insertCheckboxes();
+    sh.getRange(r, cab.indexOf(COL.apagar) + 1).insertCheckboxes();
 
     avisar(d, arq);
     return json({ ok: true, protocolo: d.protocolo });
@@ -254,15 +270,26 @@ function aoEditar(e) {
   var sh = e.range.getSheet();
   if (sh.getName() !== 'Inscrições') return;
   var cab = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(String);
-  var col = cab.indexOf(COL.refazer) + 1;
-  if (!col || e.range.getColumn() > col || e.range.getLastColumn() < col) return;
+  var colRefazer = cab.indexOf(COL.refazer) + 1, colApagar = cab.indexOf(COL.apagar) + 1;
+  var pega = function (c) { return c && e.range.getColumn() <= c && e.range.getLastColumn() >= c; };
+  if (!pega(colRefazer) && !pega(colApagar)) return;
 
   var lock = LockService.getScriptLock();
   lock.waitLock(25000);
   try {
-    for (var r = e.range.getRow(); r <= e.range.getLastRow(); r++) {
-      if (r < 2 || sh.getRange(r, col).getValue() !== true) continue;
+    for (var r = Math.max(e.range.getRow(), 2); r <= e.range.getLastRow(); r++) {
       var status = sh.getRange(r, cab.indexOf(COL.atualizada) + 1);
+      if (pega(colApagar) && sh.getRange(r, colApagar).getValue() === true) {
+        try {
+          apagarFicha(sh, cab, r);
+        } catch (err) {
+          console.error(err);
+          status.setValue('Erro ao apagar: ' + err.message);
+        }
+        sh.getRange(r, colApagar).setValue(false);
+        continue;
+      }
+      if (!pega(colRefazer) || sh.getRange(r, colRefazer).getValue() !== true) continue;
       try {
         status.setValue('Refazendo…');
         SpreadsheetApp.flush();
@@ -272,11 +299,31 @@ function aoEditar(e) {
         console.error(err);
         status.setValue('Erro: ' + err.message);
       }
-      sh.getRange(r, col).setValue(false);
+      sh.getRange(r, colRefazer).setValue(false);
     }
   } finally {
     lock.releaseLock();
   }
+}
+
+/**
+ * "Apagar ficha": manda a pasta do crismando (com o Docs e o PDF) para a lixeira do dono do script,
+ * onde fica 30 dias. Os dados da linha continuam na planilha (e no backup diário).
+ */
+function apagarFicha(sh, cab, r) {
+  var vals = sh.getRange(r, 1, 1, cab.length).getValues()[0];
+  var ids = [vals[cab.indexOf(COL.pasta)], vals[cab.indexOf(COL.doc)], vals[cab.indexOf(COL.pdf)]].map(idDaUrl);
+  var apagou = false;
+  if (ids[0]) {
+    try { DriveApp.getFolderById(ids[0]).setTrashed(true); apagou = true; } catch (x) {}
+  }
+  if (!apagou) ids.slice(1).forEach(function (id) {
+    if (id) try { DriveApp.getFileById(id).setTrashed(true); apagou = true; } catch (x) {}
+  });
+  [COL.pasta, COL.doc, COL.pdf].forEach(function (t) { sh.getRange(r, cab.indexOf(t) + 1).setValue(''); });
+  sh.getRange(r, cab.indexOf(COL.atualizada) + 1).setValue(apagou
+    ? 'Ficha apagada em ' + Utilities.formatDate(new Date(), CONFIG.FUSO, 'dd/MM/yyyy HH:mm') + ' (na lixeira por 30 dias)'
+    : 'Nada para apagar');
 }
 
 function refazerLinha(sh, cab, r) {

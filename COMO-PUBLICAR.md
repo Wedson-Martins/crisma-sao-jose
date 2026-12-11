@@ -4,6 +4,7 @@
 - Cada inscrição vira **uma linha na planilha** e **uma pasta** no Drive:
   `Inscrições Crisma / <Comunidade> / <Nome - Protocolo> /` com a ficha em **Docs** (editável) e em **PDF**.
 - Para corrigir: altere a linha na planilha e marque **Refazer ficha**. O Docs e o PDF são refeitos.
+- Para apagar a ficha de alguém: marque **Apagar ficha** na linha. A pasta da pessoa (Docs e PDF) vai para a lixeira do dono do script por 30 dias; os dados continuam na planilha e no backup.
   Edições feitas direto no Docs se perdem ao refazer; os campos da paróquia (padrinho, catequista…) ficam na planilha.
 - Comunidades: aba **Comunidades** da planilha, uma por linha. O site lê essa lista.
 
