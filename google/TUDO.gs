@@ -141,7 +141,13 @@ function listaComunidades() {
 /* ======================= Site ======================= */
 
 /** O site chama isto para saber quais comunidades mostrar. */
-function doGet() {
+function doGet(e) {
+  // Diagnóstico temporário: a API do Docs responde para este script?
+  if (e && e.parameter && e.parameter.diag === 'docs') {
+    var r = UrlFetchApp.fetch('https://docs.googleapis.com/v1/documents/1bxSTkO9kmBzcGF1wnrk21hG4UKKsJmhq3Lj-hNewoco?fields=title',
+      { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+    return json({ codigo: r.getResponseCode(), resposta: r.getContentText().replace(/\s+/g, ' ').slice(0, 400) });
+  }
   return json({ ok: true, comunidades: listaComunidades() });
 }
 
@@ -166,7 +172,7 @@ function doPost(e) {
       if (t === COL.doc) return arq.doc;
       if (t === COL.pdf) return arq.pdf;
       if (t === COL.refazer) return false;
-      if (t === COL.atualizada) return '';
+      if (t === COL.atualizada) return arq.aviso || '';
       var k = chaveDoTitulo(t);
       return k ? paraPlanilha(k, d[k]) : '';
     });
@@ -224,8 +230,8 @@ function aoEditar(e) {
       try {
         status.setValue('Refazendo…');
         SpreadsheetApp.flush();
-        refazerLinha(sh, cab, r);
-        status.setValue(Utilities.formatDate(new Date(), CONFIG.FUSO, 'dd/MM/yyyy HH:mm'));
+        var aviso = refazerLinha(sh, cab, r);
+        status.setValue(Utilities.formatDate(new Date(), CONFIG.FUSO, 'dd/MM/yyyy HH:mm') + (aviso ? ' · ' + aviso : ''));
       } catch (err) {
         console.error(err);
         status.setValue('Erro: ' + err.message);
@@ -254,6 +260,7 @@ function refazerLinha(sh, cab, r) {
   sh.getRange(r, cab.indexOf(COL.pasta) + 1).setValue(arq.pasta);
   sh.getRange(r, cab.indexOf(COL.doc) + 1).setValue(arq.doc);
   sh.getRange(r, cab.indexOf(COL.pdf) + 1).setValue(arq.pdf);
+  return arq.aviso || '';
 }
 
 /* ======================= Arquivos ======================= */
@@ -282,9 +289,9 @@ function criarArquivos(d, pastaId) {
   var arqPdf = pasta.createFile(pdf);
 
   var doc = criarDocs(fichaDocumento(d, logosUrl()), nomeArq, pasta.getId());
-  ajustarDocs(idDaUrl(doc));
+  var aviso = ajustarDocs(idDaUrl(doc));
 
-  return { pasta: pasta.getUrl(), doc: doc, pdf: arqPdf.getUrl(), pdfBlob: pdf };
+  return { pasta: pasta.getUrl(), doc: doc, pdf: arqPdf.getUrl(), pdfBlob: pdf, aviso: aviso };
 }
 
 /** Converte o HTML da ficha em um Google Docs (pela API do Drive, sem ativar nada extra). */
@@ -322,8 +329,10 @@ function ajustarDocs(id) {
       headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true
     });
     if (w.getResponseCode() >= 300) throw new Error(w.getContentText().slice(0, 300));
+    return '';
   } catch (err) {
     console.warn('Ajuste do Docs não aplicado: ' + err.message);
+    return 'Docs sem ajuste de página: ' + String(err.message).replace(/\s+/g, ' ').slice(0, 160);
   }
 }
 
