@@ -170,8 +170,9 @@ function doPost(e) {
       var k = chaveDoTitulo(t);
       return k ? paraPlanilha(k, d[k]) : '';
     });
-    sh.appendRow(linha);
-    sh.getRange(sh.getLastRow(), cab.indexOf(COL.refazer) + 1).insertCheckboxes();
+    var r = proximaLinha(sh, cab);
+    sh.getRange(r, 1, 1, linha.length).setValues([linha]);
+    sh.getRange(r, cab.indexOf(COL.refazer) + 1).insertCheckboxes();
 
     avisar(d, arq);
     return json({ ok: true, protocolo: d.protocolo });
@@ -181,6 +182,27 @@ function doPost(e) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/**
+ * Primeira linha livre logo abaixo da última inscrição (olha Protocolo e Nome).
+ * Não usa appendRow: as caixinhas de "Refazer ficha" vão até o fim da aba e o
+ * appendRow pularia para depois delas.
+ */
+function proximaLinha(sh, cab) {
+  var n = sh.getLastRow();
+  var cols = [cab.indexOf(titulo('protocolo')), cab.indexOf(titulo('nome'))].filter(function (c) { return c >= 0; });
+  if (n >= 2 && cols.length) {
+    var vals = sh.getRange(2, 1, n - 1, cab.length).getValues();
+    for (var i = vals.length - 1; i >= 0; i--) {
+      if (cols.some(function (c) { return String(vals[i][c]).trim() !== ''; })) { n = i + 2; break; }
+      if (i === 0) n = 1;
+    }
+  } else {
+    n = 1;
+  }
+  if (n + 1 > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), n + 1 - sh.getMaxRows());
+  return n + 1;
 }
 
 /* ======================= Refazer ficha ======================= */
@@ -260,6 +282,7 @@ function criarArquivos(d, pastaId) {
   var arqPdf = pasta.createFile(pdf);
 
   var doc = criarDocs(fichaDocumento(d, logosUrl()), nomeArq, pasta.getId());
+  ajustarDocs(idDaUrl(doc));
 
   return { pasta: pasta.getUrl(), doc: doc, pdf: arqPdf.getUrl(), pdfBlob: pdf };
 }
@@ -280,6 +303,68 @@ function criarDocs(html, nome, pastaId) {
   });
   if (r.getResponseCode() >= 300) throw new Error('Docs: ' + r.getContentText().slice(0, 200));
   return 'https://docs.google.com/document/d/' + JSON.parse(r.getContentText()).id + '/edit';
+}
+
+/**
+ * Acerta o Docs para ficar igual ao PDF: folha A4, mesmas margens, tabelas na largura da folha
+ * e a página 2 começando em página nova (o importador do Google ignora isso no HTML).
+ * Usa a API do Google Docs com a mesma autorização do Drive. Se falhar, o Docs fica como está.
+ */
+function ajustarDocs(id) {
+  try {
+    var token = ScriptApp.getOAuthToken();
+    var base = 'https://docs.googleapis.com/v1/documents/' + id;
+    var r = UrlFetchApp.fetch(base, { headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true });
+    if (r.getResponseCode() >= 300) throw new Error(r.getContentText().slice(0, 300));
+    var pedidos = pedidosAjusteDocs(JSON.parse(r.getContentText()).body);
+    var w = UrlFetchApp.fetch(base + ':batchUpdate', {
+      method: 'post', contentType: 'application/json', payload: JSON.stringify({ requests: pedidos }),
+      headers: { Authorization: 'Bearer ' + token }, muteHttpExceptions: true
+    });
+    if (w.getResponseCode() >= 300) throw new Error(w.getContentText().slice(0, 300));
+  } catch (err) {
+    console.warn('Ajuste do Docs não aplicado: ' + err.message);
+  }
+}
+
+/** Monta os pedidos de ajuste a partir do corpo do documento (separado para poder testar). */
+function pedidosAjusteDocs(body) {
+  var A4 = { w: 595.28, h: 841.89 }, M = { topo: 26, lado: 34 };
+  var util = A4.w - 2 * M.lado;
+  var pt = function (n) { return { magnitude: Math.round(n * 100) / 100, unit: 'PT' }; };
+  var pedidos = [{
+    updateDocumentStyle: {
+      documentStyle: { pageSize: { width: pt(A4.w), height: pt(A4.h) },
+                       marginTop: pt(M.topo), marginBottom: pt(M.topo), marginLeft: pt(M.lado), marginRight: pt(M.lado) },
+      fields: 'pageSize,marginTop,marginBottom,marginLeft,marginRight'
+    }
+  }];
+  var conteudo = (body && body.content) || [];
+  var texto = function (el) {
+    return ((el.paragraph && el.paragraph.elements) || []).map(function (e) { return e.textRun ? e.textRun.content : ''; }).join('');
+  };
+  var quebra = null;
+  conteudo.forEach(function (el, i) {
+    if (el.table) {
+      var cols = (el.table.tableStyle && el.table.tableStyle.tableColumnProperties) || [];
+      var soma = cols.reduce(function (s, c) { return s + ((c.width && c.width.magnitude) || 0); }, 0);
+      if (soma > 0) {
+        cols.forEach(function (c, j) {
+          pedidos.push({ updateTableColumnProperties: {
+            tableStartLocation: { index: el.startIndex }, columnIndices: [j],
+            tableColumnProperties: { widthType: 'FIXED_WIDTH', width: pt(((c.width && c.width.magnitude) || 0) * util / soma) },
+            fields: 'width,widthType'
+          } });
+        });
+      }
+    }
+    // Página 2: começa na tabela do cabeçalho que vem logo antes de "Juntar cópias".
+    if (quebra === null && /^Juntar c/.test(texto(el))) {
+      for (var k = i - 1; k > 0; k--) if (conteudo[k].table) { quebra = conteudo[k].startIndex - 1; break; }
+    }
+  });
+  if (quebra) pedidos.push({ insertPageBreak: { location: { index: quebra } } });
+  return pedidos;
 }
 
 function pastaDaComunidade(nome) {
@@ -333,6 +418,7 @@ function chaveDoTitulo(t) {
 /** Valor do site -> como fica na planilha (legível e fácil de editar). */
 function paraPlanilha(k, v) {
   if (SIM_NAO.indexOf(k) >= 0) return v === 'sim' ? 'SIM' : v === 'nao' ? 'NÃO' : '';
+  if (k === 'sexo') return v === 'M' ? 'Masculino' : v === 'F' ? 'Feminino' : seguro(v);
   if (k === 'nascimento' && /^\d{4}-\d{2}-\d{2}$/.test(v)) return "'" + v.split('-').reverse().join('/');
   if (k === 'enviado_em' || k === 'protocolo' || k === 'cep' || k === 'telefone') return v ? "'" + v : '';
   return seguro(v);
