@@ -6,4 +6,5 @@ no Google Drive, separada por comunidade.
 - `index.html`: a página (GitHub Pages)
 - `ficha.js`: o modelo da ficha, igual à de papel
 - `Code.gs`: o script do Google (planilha, PDF, aviso por e-mail)
+- `apps-script/appsscript.json` e `.github/workflows/deploy-apps-script.yml`: implantação automática do script a cada alteração na `main`
 - `COMO-PUBLICAR.md`: passo a passo

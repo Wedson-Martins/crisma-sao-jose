@@ -1,0 +1,90 @@
+# Implanta o script do Google (Apps Script) a cada alteração na main.
+# Envia Code.gs + ficha.js e atualiza a implantação que já existe,
+# então a URL /exec do site (SCRIPT_URL no index.html) não muda.
+# Configuração (uma vez): veja COMO-PUBLICAR.md.
+name: Implantar script do Google
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Code.gs'
+      - 'ficha.js'
+      - 'apps-script/**'
+      - '.github/workflows/deploy-apps-script.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: apps-script-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Conferir configuração
+        id: cfg
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          SCRIPT_ID: ${{ vars.SCRIPT_ID }}
+          DEPLOYMENT_ID: ${{ vars.DEPLOYMENT_ID }}
+        run: |
+          if [ -z "$CLASPRC_JSON" ] || [ -z "$SCRIPT_ID" ] || [ -z "$DEPLOYMENT_ID" ]; then
+            echo "::warning::Implantação automática ainda não configurada (falta CLASPRC_JSON, SCRIPT_ID ou DEPLOYMENT_ID). Veja COMO-PUBLICAR.md."
+            echo "pronto=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "pronto=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.cfg.outputs.pronto == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.cfg.outputs.pronto == 'true'
+        with:
+          node-version: 20
+
+      - name: Instalar clasp
+        if: steps.cfg.outputs.pronto == 'true'
+        run: npm install -g @google/clasp@3.4.1
+
+      - name: Conferir que é a implantação usada pelo site
+        if: steps.cfg.outputs.pronto == 'true'
+        env:
+          DEPLOYMENT_ID: ${{ vars.DEPLOYMENT_ID }}
+        run: |
+          if ! grep -qF "$DEPLOYMENT_ID" index.html; then
+            echo "::error::DEPLOYMENT_ID não aparece na SCRIPT_URL do index.html. Confira a variável antes de implantar."
+            exit 1
+          fi
+
+      - name: Montar o projeto
+        if: steps.cfg.outputs.pronto == 'true'
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          SCRIPT_ID: ${{ vars.SCRIPT_ID }}
+        run: |
+          mkdir -p build
+          cp Code.gs ficha.js apps-script/appsscript.json build/
+          printf '{"scriptId":"%s","rootDir":"."}\n' "$SCRIPT_ID" > build/.clasp.json
+          umask 077
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+
+      - name: Enviar o código (clasp push)
+        if: steps.cfg.outputs.pronto == 'true'
+        working-directory: build
+        run: clasp push --force
+
+      - name: Atualizar a implantação (mesmo link)
+        if: steps.cfg.outputs.pronto == 'true'
+        working-directory: build
+        env:
+          DEPLOYMENT_ID: ${{ vars.DEPLOYMENT_ID }}
+        run: clasp deploy -i "$DEPLOYMENT_ID" -d "GitHub ${GITHUB_SHA::7}"
+
+      - name: Apagar credencial
+        if: always()
+        run: rm -f "$HOME/.clasprc.json"
