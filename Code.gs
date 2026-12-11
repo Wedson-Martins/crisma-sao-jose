@@ -16,6 +16,10 @@ var CONFIG = {
   SITE_URL: 'https://wedson-martins.github.io/crisma-sao-jose',
   NOME_PASTA: 'Inscrições Crisma — Paróquia São José',
   NOME_PLANILHA: 'Inscrições Crisma — Paróquia São José',
+  // Dentro da pasta principal (que fica só com você):
+  NOME_COMPARTILHADA: 'Planilha e fichas (compartilhar esta)',
+  NOME_BACKUP: 'Backup da planilha (não compartilhar)',
+  BACKUPS_GUARDADOS: 30,
   FUSO: 'America/Sao_Paulo'
 };
 
@@ -76,6 +80,7 @@ function setup() {
   SIM_NAO.forEach(function (k) { sh.getRange(2, cab.indexOf(titulo(k)) + 1, linhas, 1).setDataValidation(regra); });
 
   abaComunidades();
+  organizarPastas();
 
   // Gatilho: quando alguém marca "Refazer ficha".
   var existe = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'aoEditar'; });
@@ -83,6 +88,43 @@ function setup() {
 
   Logger.log('Pasta: ' + DriveApp.getFolderById(props.getProperty('PASTA_ID')).getUrl());
   Logger.log('Planilha: ' + ss.getUrl());
+}
+
+/**
+ * Pasta principal (só sua) com duas pastas dentro:
+ *  - a compartilhada, com a planilha e as pastas das comunidades e dos crismandos;
+ *  - a de backup, com uma cópia da planilha por dia (não compartilhe esta).
+ * PASTA_ID passa a ser a compartilhada; a principal fica em PASTA_RAIZ_ID.
+ * Pode rodar de novo sem problema.
+ */
+function organizarPastas() {
+  var props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('PASTA_RAIZ_ID')) {
+    var raiz = DriveApp.getFolderById(props.getProperty('PASTA_ID'));
+    var comp = raiz.createFolder(CONFIG.NOME_COMPARTILHADA);
+    var bk = raiz.createFolder(CONFIG.NOME_BACKUP);
+    var pastas = raiz.getFolders();
+    while (pastas.hasNext()) {
+      var f = pastas.next();
+      if (f.getId() !== comp.getId() && f.getId() !== bk.getId()) f.moveTo(comp);
+    }
+    var arqs = raiz.getFiles();
+    while (arqs.hasNext()) arqs.next().moveTo(comp);
+    props.setProperties({ PASTA_RAIZ_ID: raiz.getId(), PASTA_ID: comp.getId(), BACKUP_ID: bk.getId() });
+  }
+  var temGatilho = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'backupPlanilha'; });
+  if (!temGatilho) ScriptApp.newTrigger('backupPlanilha').timeBased().everyDays(1).atHour(3).inTimezone(CONFIG.FUSO).create();
+}
+
+/** Cópia diária da planilha na pasta de backup; guarda as últimas CONFIG.BACKUPS_GUARDADOS. */
+function backupPlanilha() {
+  var pasta = DriveApp.getFolderById(prop('BACKUP_ID'));
+  var nome = 'Backup ' + Utilities.formatDate(new Date(), CONFIG.FUSO, 'yyyy-MM-dd HH-mm') + ' — ' + CONFIG.NOME_PLANILHA;
+  DriveApp.getFileById(prop('PLANILHA_ID')).makeCopy(nome, pasta);
+  var copias = [], it = pasta.getFiles();
+  while (it.hasNext()) copias.push(it.next());
+  copias.sort(function (a, b) { return b.getDateCreated() - a.getDateCreated(); });
+  copias.slice(CONFIG.BACKUPS_GUARDADOS).forEach(function (f) { f.setTrashed(true); });
 }
 
 function planilha() { return SpreadsheetApp.openById(prop('PLANILHA_ID')); }
@@ -141,7 +183,16 @@ function listaComunidades() {
 /* ======================= Site ======================= */
 
 /** O site chama isto para saber quais comunidades mostrar. */
-function doGet() {
+function doGet(e) {
+  // TEMPORÁRIO: organiza as pastas e faz o primeiro backup. Sai no próximo commit.
+  if (e && e.parameter && e.parameter.diag === 'organizar') {
+    try {
+      organizarPastas(); backupPlanilha();
+      var p = PropertiesService.getScriptProperties();
+      return json({ ok: true, raiz: p.getProperty('PASTA_RAIZ_ID'), comp: p.getProperty('PASTA_ID'), bk: p.getProperty('BACKUP_ID'),
+        gatilhos: ScriptApp.getProjectTriggers().map(function (t) { return t.getHandlerFunction(); }) });
+    } catch (x) { return json({ ok: false, erro: String(x) }); }
+  }
   return json({ ok: true, comunidades: listaComunidades() });
 }
 
