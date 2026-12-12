@@ -13,7 +13,7 @@ var CONFIG = {
   // Quem recebe o aviso de cada inscrição nova (vários: separados por vírgula). Vazio = sem aviso.
   EMAIL_SECRETARIA: '',
   // Endereço do site no GitHub Pages (de onde vêm os logos da ficha).
-  SITE_URL: 'https://wedson-martins.github.io/crisma-sao-jose',
+  SITE_URL: 'https://crisma-sao-jose.vercel.app',
   NOME_PASTA: 'Inscrições Crisma — Paróquia São José',
   NOME_PLANILHA: 'Inscrições Crisma — Paróquia São José',
   // Dentro da pasta principal (que fica só com você):
